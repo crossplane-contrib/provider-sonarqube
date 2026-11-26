@@ -115,6 +115,10 @@ type PortfolioParameters struct {
 	// SubPortfolioSelector selects references to Portfolios used to populate SubPortfolios.
 	// +kubebuilder:validation:Optional
 	SubPortfolioSelector *xpv1.Selector `json:"subPortfolioSelector,omitempty"`
+
+	// Report configures the PDF reports of the portfolio.
+	// +kubebuilder:validation:Optional
+	Report *GovernanceReportParameters `json:"report,omitempty"`
 }
 
 // PortfolioProjectParameters select a project, and optionally its branches,
@@ -204,6 +208,8 @@ type PortfolioObservation struct {
 	SubPortfolios []string `json:"subPortfolios,omitempty"`
 	// LocalSubPortfolios are the keys of the sub-portfolios created under the portfolio.
 	LocalSubPortfolios []string `json:"localSubPortfolios,omitempty"`
+	// Report is the report configuration, when it is managed.
+	Report *GovernanceReportObservation `json:"report,omitempty"`
 }
 
 // A PortfolioSpec defines the desired state of a Portfolio.
