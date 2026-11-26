@@ -38,6 +38,7 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/project"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/qualitygate"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/qualityprofile"
+	"github.com/crossplane/provider-sonarqube/internal/controller/instance/remediationagentschedule"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/rule"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/scalicenseprofile"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/settings"
@@ -73,6 +74,7 @@ func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
 		plugin.SetupGated,
 		portfolio.SetupGated,
 		project.SetupGated,
+		remediationagentschedule.SetupGated,
 		rule.SetupGated,
 		scalicenseprofile.SetupGated,
 		user.SetupGated,
