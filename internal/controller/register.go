@@ -49,6 +49,8 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almgitlab"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/githubconfiguration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/gitlabconfiguration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/integration/jiraorganizationbinding"
+	"github.com/crossplane/provider-sonarqube/internal/controller/integration/jiraprojectbinding"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/llmprovider"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/slackintegration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/webhook"
@@ -92,6 +94,8 @@ func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
 		webhook.SetupGated,
 		llmprovider.SetupGated,
 		aicodefixconfiguration.SetupGated,
+		jiraorganizationbinding.SetupGated,
+		jiraprojectbinding.SetupGated,
 	} {
 		err := setup(mgr, opts)
 		if err != nil {

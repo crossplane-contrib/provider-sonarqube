@@ -12,8 +12,8 @@ The provider currently covers the areas teams usually need to standardize first:
 * IAM resources such as groups, permissions templates, and GitHub or GitLab role
   permission mappings
 * Integration resources such as GitLab ALM configuration, webhooks, the Slack
-  integration (Enterprise Edition), and AI CodeFix (LLM providers and
-  enablement, Enterprise Edition)
+  integration (Enterprise Edition), AI CodeFix (LLM providers and enablement,
+  Enterprise Edition), and Jira bindings (Enterprise Edition)
 
 ## Why This Provider
 
