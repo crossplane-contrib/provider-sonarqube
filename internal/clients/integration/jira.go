@@ -35,6 +35,10 @@ import (
 // not be decoded.
 const errDecodeJiraBinding = "cannot decode Jira binding"
 
+// noBindingID is the ID SonarQube answers with instead of a 404 when a project
+// has no Jira binding. An organization without binding has an empty ID.
+const noBindingID = "00000000-0000-0000-0000-000000000000"
+
 // JiraClient is the interface for interacting with the binding endpoints of
 // the SonarQube Jira V2 API. They are only available in Enterprise Edition and
 // above, and SonarQube marks them as internal.
@@ -93,7 +97,7 @@ func ParseJiraProjectBinding(raw *sonar.JiraProjectBinding) (*JiraProjectBinding
 	binding := &JiraProjectBinding{}
 
 	err := decodeJiraBinding(raw, binding)
-	if err != nil || binding.ID == "" {
+	if err != nil || binding.ID == "" || binding.ID == noBindingID {
 		return nil, err
 	}
 

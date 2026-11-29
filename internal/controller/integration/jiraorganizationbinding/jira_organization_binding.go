@@ -48,6 +48,9 @@ const (
 	errUpdateBinding = "cannot update Jira organization binding"
 	// errDeleteBinding indicates the organization binding deletion failed.
 	errDeleteBinding = "cannot delete Jira organization binding"
+	// errBindingChanged indicates SonarQube no longer holds the managed
+	// binding.
+	errBindingChanged = "SonarQube no longer has the managed Jira organization binding"
 
 	// errBindingExists indicates SonarQube already has a binding, which must
 	// be explicitly imported.
@@ -191,6 +194,17 @@ func (c *external) Create(ctx context.Context, binding *v1alpha1.JiraOrganizatio
 func (c *external) Update(ctx context.Context, binding *v1alpha1.JiraOrganizationBinding) (managed.ExternalUpdate, error) {
 	if binding.Spec.ForProvider.IsTokenShared == nil {
 		return managed.ExternalUpdate{}, nil
+	}
+
+	// The update endpoint is keyed by organization: only call it while the
+	// organization holds the managed binding.
+	existing, err := c.getBinding(ctx, binding)
+	if err != nil {
+		return managed.ExternalUpdate{}, err
+	}
+
+	if existing == nil || existing.ID != meta.GetExternalName(binding) {
+		return managed.ExternalUpdate{}, errors.New(errBindingChanged)
 	}
 
 	_, resp, err := c.client.UpdateOrganizationBinding(ctx, integration.GenerateJiraOrganizationBindingUpdate(&binding.Spec.ForProvider)) //nolint:bodyclose // closed via helpers.CloseBody

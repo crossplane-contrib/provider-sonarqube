@@ -212,6 +212,15 @@ func (c *external) Create(ctx context.Context, binding *v1alpha1.JiraProjectBind
 		return managed.ExternalCreation{}, errors.Wrap(err, errCreateBinding)
 	}
 
+	// The binding may exist even though the response does not hold it: read
+	// it back rather than leave it unmanaged.
+	if created == nil {
+		_, created, err = c.findBinding(ctx, binding)
+		if err != nil {
+			return managed.ExternalCreation{}, errors.Wrap(err, errCreateBinding)
+		}
+	}
+
 	if created == nil {
 		return managed.ExternalCreation{}, errors.Wrap(errors.New(errNoBindingID), errCreateBinding)
 	}

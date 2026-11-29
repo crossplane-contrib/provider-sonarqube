@@ -94,6 +94,9 @@ func TestParseJiraProjectBinding(t *testing.T) {
 			raw:  &sonar.JiraProjectBinding{"id": "id", "sonarProjectId": "project", "jiraOrganizationId": "org", "jiraProjectKey": "ABC"},
 			want: &JiraProjectBinding{ID: "id", SonarProjectID: "project", JiraOrganizationID: "org", JiraProjectKey: "ABC"},
 		},
+		// SonarQube answers this rather than a 404 when the project has no
+		// binding.
+		"NoBinding": {raw: &sonar.JiraProjectBinding{"id": "00000000-0000-0000-0000-000000000000", "sonarProjectId": "", "jiraOrganizationId": "", "jiraProjectKey": ""}},
 		"WrongType": {raw: &sonar.JiraProjectBinding{"id": 1}, wantErr: true},
 	}
 

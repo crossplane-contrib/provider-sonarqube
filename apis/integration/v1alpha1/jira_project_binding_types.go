@@ -30,6 +30,7 @@ import (
 // +kubebuilder:validation:XValidation:rule="has(self.projectKey) || has(self.projectKeyRef) || has(self.projectKeySelector)",message="one of projectKey, projectKeyRef or projectKeySelector must be set"
 // +kubebuilder:validation:XValidation:rule="has(self.jiraOrganizationBindingId) || has(self.jiraOrganizationBindingIdRef) || has(self.jiraOrganizationBindingIdSelector)",message="one of jiraOrganizationBindingId, jiraOrganizationBindingIdRef or jiraOrganizationBindingIdSelector must be set"
 // +kubebuilder:validation:XValidation:rule="!has(oldSelf.projectKey) || has(self.projectKey)",message="projectKey cannot be unset once set"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.jiraOrganizationBindingId) || has(self.jiraOrganizationBindingId)",message="jiraOrganizationBindingId cannot be unset once set"
 type JiraProjectBindingParameters struct {
 	// ProjectKey is the key of the SonarQube project to bind. Immutable.
 	// +kubebuilder:validation:Optional
@@ -48,9 +49,12 @@ type JiraProjectBindingParameters struct {
 	ProjectKeySelector *xpv1.Selector `json:"projectKeySelector,omitempty"`
 
 	// JiraOrganizationBindingID is the identifier of the Jira organization
-	// binding the project binding belongs to.
+	// binding the project binding belongs to. Immutable: SonarQube ignores a
+	// change of organization binding, so moving the project to another one
+	// requires recreating the resource.
 	// +kubebuilder:validation:Optional
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="JiraOrganizationBindingID is immutable."
 	JiraOrganizationBindingID *string `json:"jiraOrganizationBindingId,omitempty"`
 
 	// JiraOrganizationBindingIDRef resolves jiraOrganizationBindingId from a

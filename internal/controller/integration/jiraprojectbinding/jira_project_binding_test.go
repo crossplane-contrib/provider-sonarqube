@@ -257,6 +257,23 @@ func TestCreate(t *testing.T) {
 
 	missing := func() *sonarfake.MockJiraClient { return failingGet(http.StatusNotFound) }
 
+	// createdLater returns a client holding no binding until its first
+	// retrieval.
+	createdLater := func() *sonarfake.MockJiraClient {
+		calls := 0
+
+		return &sonarfake.MockJiraClient{
+			GetProjectBindingFn: func(*sonar.JiraProjectBindingOptions) (*sonar.JiraProjectBinding, *http.Response, error) {
+				calls++
+				if calls == 1 {
+					return nil, response(http.StatusNotFound), errBoom
+				}
+
+				return new(remote(testID)), response(http.StatusOK), nil
+			},
+		}
+	}
+
 	cases := map[string]struct {
 		client   *sonarfake.MockJiraClient
 		projects *sonarfake.MockProjectsClient
@@ -269,6 +286,7 @@ func TestCreate(t *testing.T) {
 		"AlreadyBound":    {client: getting("other"), projects: foundProject(), wantErr: "already has a Jira binding (id \"other\")"},
 		"CreateError":     {client: withPut(missing(), nil, errBoom), projects: foundProject(), wantErr: errCreateBinding},
 		"NoID":            {client: withPut(missing(), sonar.JiraProjectBinding{}, nil), projects: foundProject(), wantErr: errNoBindingID},
+		"NoIDReadBack":    {client: withPut(createdLater(), sonar.JiraProjectBinding{}, nil), projects: foundProject(), wantName: testID},
 	}
 
 	for name, tc := range cases {

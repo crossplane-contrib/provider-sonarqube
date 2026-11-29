@@ -70,9 +70,14 @@ spec:
                   jiraOrganizationBindingId:
                     description: |-
                       JiraOrganizationBindingID is the identifier of the Jira organization
-                      binding the project binding belongs to.
+                      binding the project binding belongs to. Immutable: SonarQube ignores a
+                      change of organization binding, so moving the project to another one
+                      requires recreating the resource.
                     minLength: 1
                     type: string
+                    x-kubernetes-validations:
+                    - message: JiraOrganizationBindingID is immutable.
+                      rule: self == oldSelf
                   jiraOrganizationBindingIdRef:
                     description: |-
                       JiraOrganizationBindingIDRef resolves jiraOrganizationBindingId from a
@@ -256,6 +261,8 @@ spec:
                     || has(self.jiraOrganizationBindingIdSelector)
                 - message: projectKey cannot be unset once set
                   rule: '!has(oldSelf.projectKey) || has(self.projectKey)'
+                - message: jiraOrganizationBindingId cannot be unset once set
+                  rule: '!has(oldSelf.jiraOrganizationBindingId) || has(self.jiraOrganizationBindingId)'
               managementPolicies:
                 default:
                 - '*'

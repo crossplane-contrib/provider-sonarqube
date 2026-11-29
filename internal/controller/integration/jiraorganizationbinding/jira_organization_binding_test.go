@@ -203,16 +203,16 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	updating := func(err error) *sonarfake.MockJiraClient {
-		return &sonarfake.MockJiraClient{
-			UpdateOrganizationBindingFn: func(body sonar.JiraOrganizationBinding) (*sonar.JiraOrganizationBinding, *http.Response, error) {
-				if body["isTokenShared"] != true || body["sonarOrganizationUuid"] != testOrg {
-					return nil, response(http.StatusBadRequest), errors.New("unexpected body")
-				}
+	updating := func(client *sonarfake.MockJiraClient, err error) *sonarfake.MockJiraClient {
+		client.UpdateOrganizationBindingFn = func(body sonar.JiraOrganizationBinding) (*sonar.JiraOrganizationBinding, *http.Response, error) {
+			if body["isTokenShared"] != true || body["sonarOrganizationUuid"] != testOrg {
+				return nil, response(http.StatusBadRequest), errors.New("unexpected body")
+			}
 
-				return nil, response(http.StatusOK), err
-			},
+			return nil, response(http.StatusOK), err
 		}
+
+		return client
 	}
 
 	cases := map[string]struct {
@@ -221,8 +221,11 @@ func TestUpdate(t *testing.T) {
 		wantErr string
 	}{
 		"NothingToUpdate": {client: &sonarfake.MockJiraClient{}},
-		"Updated":         {client: updating(nil), shared: new(true)},
-		"Error":           {client: updating(errBoom), shared: new(true), wantErr: errUpdateBinding},
+		"Updated":         {client: updating(getting(testID), nil), shared: new(true)},
+		"Error":           {client: updating(getting(testID), errBoom), shared: new(true), wantErr: errUpdateBinding},
+		"GetError":        {client: updating(failingGet(http.StatusForbidden), nil), shared: new(true), wantErr: errGetBinding},
+		"Gone":            {client: updating(failingGet(http.StatusNotFound), nil), shared: new(true), wantErr: errBindingChanged},
+		"OtherBinding":    {client: updating(getting("other"), nil), shared: new(true), wantErr: errBindingChanged},
 	}
 
 	for name, tc := range cases {

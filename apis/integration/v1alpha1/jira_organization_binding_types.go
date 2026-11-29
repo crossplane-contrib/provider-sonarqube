@@ -30,10 +30,11 @@ import (
 type JiraOrganizationBindingParameters struct {
 	// SonarOrganizationUUID is the identifier of the SonarQube organization
 	// the Jira Cloud instance is bound to. SonarQube Server has a single,
-	// implicit organization, whose identifier is the default value.
+	// implicit organization, whose identifier is the default value. Immutable.
 	// +kubebuilder:validation:Optional
 	// +kubebuilder:default="00000000-0000-4000-0000-000000000000"
 	// +kubebuilder:validation:Format=uuid
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="SonarOrganizationUUID is immutable."
 	SonarOrganizationUUID string `json:"sonarOrganizationUuid,omitempty"`
 
 	// IsTokenShared indicates whether the Jira OAuth token of the connection
