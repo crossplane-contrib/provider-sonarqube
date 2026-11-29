@@ -86,12 +86,13 @@ type SlackIntegrationStatus struct {
 // SonarQube Enterprise Edition or above.
 //
 // SonarQube holds a single Slack configuration per instance. The external
-// name is the configuration ID assigned by SonarQube. To manage a
-// configuration that already exists, set the crossplane.io/external-name
-// annotation to its ID.
+// name is the configuration ID assigned by SonarQube. A SlackIntegration
+// without an external name takes over the configuration that already exists,
+// if any, and updates it to match its spec.
 //
 // Deleting a SlackIntegration deletes the configuration along with its
 // related data in SonarQube: workspaces, user bindings and subscriptions.
+// This includes a configuration it took over.
 // +kubebuilder:printcolumn:name="READY",type="string",JSONPath=".status.conditions[?(@.type=='Ready')].status"
 // +kubebuilder:printcolumn:name="SYNCED",type="string",JSONPath=".status.conditions[?(@.type=='Synced')].status"
 // +kubebuilder:printcolumn:name="EXTERNAL-NAME",type="string",JSONPath=".metadata.annotations.crossplane\\.io/external-name"

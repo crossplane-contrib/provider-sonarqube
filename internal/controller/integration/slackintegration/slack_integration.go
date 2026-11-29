@@ -72,10 +72,6 @@ const (
 	// be read.
 	errGetSavedCredentials = "cannot get saved Slack configuration credentials"
 
-	// errConfigurationExists indicates SonarQube already has a Slack
-	// configuration, which it supports only one of.
-	errConfigurationExists = "SonarQube already has a Slack configuration (id %q) and supports only one: " +
-		"set the crossplane.io/external-name annotation to this id to manage it"
 	// errExternalNameNotSet indicates external name is not set.
 	errExternalNameNotSet = "external name is not set for SlackIntegration resource %s"
 
@@ -102,14 +98,18 @@ func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
 
 // Setup adds a controller that reconciles SlackIntegration managed
 // resources.
+//
+// The external name is the ID SonarQube assigns to the configuration, so
+// the default initializer, which would set it to the resource name, is
+// disabled. As SonarQube supports a single Slack configuration per instance,
+// Create takes over the existing one: a creation whose result was lost is
+// found again, which makes the external name deterministic.
 func Setup(mgr ctrl.Manager, options helpers.Options) error {
 	name := managed.ControllerName(v1alpha1.SlackIntegrationGroupKind)
 
 	opts := helpers.ReconcilerOptions(mgr, name, options,
-		// No initializer: the default one would use the resource name as the
-		// external name, and a resource named like the configuration ID would
-		// take over an existing configuration.
 		managed.WithInitializers(),
+		managed.WithDeterministicExternalName(true),
 		managed.WithTypedExternalConnector[*v1alpha1.SlackIntegration](&connector{
 			kube:         mgr.GetClient(),
 			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
@@ -223,9 +223,9 @@ func (c *external) Observe(ctx context.Context, slack *v1alpha1.SlackIntegration
 // name to the ID assigned by SonarQube.
 //
 // SonarQube supports a single Slack configuration. If one already exists,
-// Create fails and asks to set the external name to its ID instead of taking
-// it over, so that deleting the resource cannot delete a configuration that
-// Crossplane did not create.
+// Create takes it over: it updates the configuration to match the spec and
+// sets the external name to its ID. Deleting the resource then deletes that
+// configuration, even if Crossplane did not create it.
 func (c *external) Create(ctx context.Context, slack *v1alpha1.SlackIntegration) (managed.ExternalCreation, error) {
 	slack.SetConditions(xpv1.Creating())
 
@@ -240,7 +240,16 @@ func (c *external) Create(ctx context.Context, slack *v1alpha1.SlackIntegration)
 	}
 
 	if existing != nil && len(existing.IntegrationConfigurations) > 0 {
-		return managed.ExternalCreation{}, errors.Errorf(errConfigurationExists, existing.IntegrationConfigurations[0].Id)
+		existingID := existing.IntegrationConfigurations[0].Id
+
+		err = c.updateConfiguration(ctx, existingID, slack, credentials)
+		if err != nil {
+			return managed.ExternalCreation{}, err
+		}
+
+		meta.SetExternalName(slack, existingID)
+
+		return managed.ExternalCreation{ConnectionDetails: connectionDetails(credentials)}, nil
 	}
 
 	createOptions := integration.GenerateSlackIntegrationCreateOptions(&slack.Spec.ForProvider, credentials)
@@ -274,13 +283,9 @@ func (c *external) Update(ctx context.Context, slack *v1alpha1.SlackIntegration)
 		return managed.ExternalUpdate{}, err
 	}
 
-	updateOptions := integration.GenerateSlackIntegrationUpdateOptions(&slack.Spec.ForProvider, credentials)
-
-	_, resp, err := c.client.UpdateIntegrationConfiguration(ctx, externalName, updateOptions) //nolint:bodyclose // closed via helpers.CloseBody
-	helpers.CloseBody(resp)
-
+	err = c.updateConfiguration(ctx, externalName, slack, credentials)
 	if err != nil {
-		return managed.ExternalUpdate{}, errors.Wrap(helpers.RedactURLError(err), errUpdateConfiguration)
+		return managed.ExternalUpdate{}, err
 	}
 
 	return managed.ExternalUpdate{ConnectionDetails: connectionDetails(credentials)}, nil
@@ -327,6 +332,21 @@ func (c *external) listConfigurations(ctx context.Context) (*sonar.IntegrationsI
 	}
 
 	return configurations, nil
+}
+
+// updateConfiguration updates the Slack configuration with the given ID to
+// match the spec and the given credentials.
+func (c *external) updateConfiguration(ctx context.Context, id string, slack *v1alpha1.SlackIntegration, credentials integration.SlackIntegrationCredentials) error {
+	updateOptions := integration.GenerateSlackIntegrationUpdateOptions(&slack.Spec.ForProvider, credentials)
+
+	_, resp, err := c.client.UpdateIntegrationConfiguration(ctx, id, updateOptions) //nolint:bodyclose // closed via helpers.CloseBody
+	helpers.CloseBody(resp)
+
+	if err != nil {
+		return errors.Wrap(helpers.RedactURLError(err), errUpdateConfiguration)
+	}
+
+	return nil
 }
 
 // readCredentials reads the client secret and signing secret from the spec's

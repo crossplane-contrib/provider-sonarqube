@@ -449,10 +449,33 @@ func TestCreate(t *testing.T) {
 			client:  &fake.MockSlackIntegrationsClient{ListIntegrationConfigurationsFn: listFailing(http.StatusInternalServerError)},
 			wantErr: errListConfigurations,
 		},
-		"ConfigurationAlreadyExists": {
+		"TakesOverExistingConfiguration": {
 			objects: []client.Object{credentialsSecret()},
-			client:  &fake.MockSlackIntegrationsClient{ListIntegrationConfigurationsFn: listReturning(observedConfiguration())},
-			wantErr: `already has a Slack configuration (id "slack-configuration")`,
+			client: &fake.MockSlackIntegrationsClient{
+				ListIntegrationConfigurationsFn: listReturning(observedConfiguration()),
+				CreateIntegrationConfigurationFn: func(_ *sonar.IntegrationsIntegrationConfigurationCreateOptions) (*sonar.IntegrationsIntegrationConfiguration, *http.Response, error) {
+					return nil, mockHTTPResponse(http.StatusConflict), errors.New("unexpected create")
+				},
+				UpdateIntegrationConfigurationFn: func(id string, opt *sonar.IntegrationsIntegrationConfigurationPatchOptions) (*sonar.IntegrationsIntegrationConfiguration, *http.Response, error) {
+					if id != testExternalName || opt.ClientId != testClientID || opt.ClientSecret != testClientSecret || opt.SigningSecret != testSigningSecret {
+						return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("unexpected request")
+					}
+
+					return new(observedConfiguration()), mockHTTPResponse(http.StatusOK), nil
+				},
+			},
+			want:             managed.ExternalCreation{ConnectionDetails: appliedConnectionDetails()},
+			wantExternalName: testExternalName,
+		},
+		"TakeOverUpdateError": {
+			objects: []client.Object{credentialsSecret()},
+			client: &fake.MockSlackIntegrationsClient{
+				ListIntegrationConfigurationsFn: listReturning(observedConfiguration()),
+				UpdateIntegrationConfigurationFn: func(_ string, _ *sonar.IntegrationsIntegrationConfigurationPatchOptions) (*sonar.IntegrationsIntegrationConfiguration, *http.Response, error) {
+					return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("bad request")
+				},
+			},
+			wantErr: errUpdateConfiguration,
 		},
 		"CreateError": {
 			objects: []client.Object{credentialsSecret()},
