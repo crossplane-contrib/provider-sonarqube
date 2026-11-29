@@ -261,6 +261,13 @@ func TestIsRemediationAgentScheduleUpToDate(t *testing.T) {
 		})
 	}
 
+	daily := *observation
+	daily.Frequency = "DAILY"
+
+	if !IsRemediationAgentScheduleUpToDate(spec(func(p *params) { p.Frequency, p.DayOfWeek = "DAILY", nil }), &daily) {
+		t.Error("a daily schedule must ignore the day SonarQube still reports")
+	}
+
 	if !IsRemediationAgentScheduleUpToDate(nil, observation) {
 		t.Error("a nil spec must be up to date")
 	}
@@ -284,6 +291,7 @@ func TestGenerateRemediationAgentScheduleOptions(t *testing.T) {
 		spec        v1alpha1.RemediationAgentScheduleParameters
 		observation *v1alpha1.RemediationAgentScheduleObservation
 		want        *sonar.RemediationAgentUpdateScheduledAgentConfigOptions
+		wantErr     bool
 	}{
 		"GlobalDefaults": {
 			spec: v1alpha1.RemediationAgentScheduleParameters{Frequency: "DAILY"},
@@ -307,6 +315,27 @@ func TestGenerateRemediationAgentScheduleOptions(t *testing.T) {
 				ProjectSelectionMode: "SELECTED", SelectedProjectKeys: []string{"b"},
 			},
 		},
+		"GlobalAllIgnoresLeftoverKeys": {
+			spec:        v1alpha1.RemediationAgentScheduleParameters{Frequency: "DAILY", ProjectSelectionMode: new("ALL"), SelectedProjectKeys: []string{"b"}},
+			observation: observation,
+			want: &sonar.RemediationAgentUpdateScheduledAgentConfigOptions{
+				Frequency: "DAILY", Timezone: "Europe/Paris", MaxIssuesPerRun: new(int32(10)), MaxOpenPRs: new(int32(-1)),
+				ProjectSelectionMode: "ALL",
+			},
+		},
+		"GlobalRejectsEmptyObservedSelection": {
+			spec:        v1alpha1.RemediationAgentScheduleParameters{Frequency: "DAILY"},
+			observation: &v1alpha1.RemediationAgentScheduleObservation{ProjectSelectionMode: "SELECTED"},
+			wantErr:     true,
+		},
+		"GlobalSpecOverridesEmptyObservedSelection": {
+			spec:        v1alpha1.RemediationAgentScheduleParameters{Frequency: "DAILY", ProjectSelectionMode: new("ALL")},
+			observation: &v1alpha1.RemediationAgentScheduleObservation{ProjectSelectionMode: "SELECTED"},
+			want: &sonar.RemediationAgentUpdateScheduledAgentConfigOptions{
+				Frequency: "DAILY", Timezone: "UTC", MaxIssuesPerRun: new(int32(5)), MaxOpenPRs: new(int32(3)),
+				ProjectSelectionMode: "ALL",
+			},
+		},
 		"ProjectHasNoSelection": {
 			spec:        v1alpha1.RemediationAgentScheduleParameters{ProjectKey: new("p"), Frequency: "WEEKLY", DayOfWeek: new("SUNDAY")},
 			observation: observation,
@@ -320,7 +349,11 @@ func TestGenerateRemediationAgentScheduleOptions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got := GenerateRemediationAgentScheduleUpdateOptions(&tc.spec, tc.observation)
+			got, err := GenerateRemediationAgentScheduleUpdateOptions(&tc.spec, tc.observation)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("GenerateRemediationAgentScheduleUpdateOptions() error = %v, wantErr %v", err, tc.wantErr)
+			}
+
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("-want, +got:\n%s", diff)
 			}

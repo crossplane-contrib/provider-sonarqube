@@ -216,15 +216,20 @@ func TestUpdate(t *testing.T) {
 		return nil, response(http.StatusBadRequest), errBoom
 	}
 
+	emptySelection := func(string) (*sonar.RemediationAgentScheduledAgentConfigResource, *http.Response, error) {
+		return &sonar.RemediationAgentScheduledAgentConfigResource{Id: "*", ProjectSelectionMode: "SELECTED"}, response(http.StatusOK), nil
+	}
+
 	cases := map[string]struct {
 		schedule *v1alpha1.RemediationAgentSchedule
 		client   *fake.MockRemediationAgentSchedulesClient
 		wantErr  bool
 	}{
-		"Success":     {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{}},
-		"Unresolved":  {schedule: unresolvedSchedule(), client: &fake.MockRemediationAgentSchedulesClient{}, wantErr: true},
-		"GetError":    {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{GetScheduledAgentConfigFn: failingGetter(http.StatusForbidden)}, wantErr: true},
-		"UpdateError": {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{UpdateScheduledAgentConfigFn: failingUpdate}, wantErr: true},
+		"Success":        {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{}},
+		"EmptySelection": {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{GetScheduledAgentConfigFn: emptySelection}, wantErr: true},
+		"Unresolved":     {schedule: unresolvedSchedule(), client: &fake.MockRemediationAgentSchedulesClient{}, wantErr: true},
+		"GetError":       {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{GetScheduledAgentConfigFn: failingGetter(http.StatusForbidden)}, wantErr: true},
+		"UpdateError":    {schedule: newSchedule(nil), client: &fake.MockRemediationAgentSchedulesClient{UpdateScheduledAgentConfigFn: failingUpdate}, wantErr: true},
 	}
 
 	for name, tc := range cases {

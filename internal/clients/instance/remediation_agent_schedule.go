@@ -24,6 +24,7 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	gocmp "github.com/google/go-cmp/cmp"
+	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
 
 	"github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
@@ -40,6 +41,10 @@ const (
 	// projects.
 	selectionModeSelected = "SELECTED"
 
+	// frequencyWeekly is the only frequency for which the day of the week
+	// matters.
+	frequencyWeekly = "WEEKLY"
+
 	// defaultScheduleTimezone is the time zone SonarQube seeds its
 	// instance-wide schedule with. Like the two limits below, it completes a
 	// project schedule created without it, as the API requires the field.
@@ -48,6 +53,10 @@ const (
 	defaultMaxIssuesPerRun = int32(5)
 	// defaultMaxOpenPRs is the seeded limit of open pull requests.
 	defaultMaxOpenPRs = int32(3)
+
+	// errEmptyObservedSelection reports an update that would resend an empty
+	// selection, which SonarQube rejects.
+	errEmptyObservedSelection = "the instance-wide schedule selects no project in SonarQube, as its selected projects were deleted: set spec.forProvider.projectSelectionMode"
 )
 
 // RemediationAgentSchedulesClient handles the SonarQube scheduled remediation
@@ -147,7 +156,7 @@ func lateInitializeProjectSelection(spec *v1alpha1.RemediationAgentScheduleParam
 		spec.SelectedProjectKeys = slices.Clone(observation.SelectedProjectKeys)
 	}
 
-	spec.ProjectSelectionMode = &observation.ProjectSelectionMode
+	spec.ProjectSelectionMode = new(observation.ProjectSelectionMode)
 }
 
 // IsRemediationAgentScheduleLateInitialized returns true if the spec changed
@@ -179,9 +188,11 @@ func IsRemediationAgentScheduleUpToDate(spec *v1alpha1.RemediationAgentScheduleP
 }
 
 // isRunTimeUpToDate returns true if the observed schedule runs when desired.
+// The day of the week is only compared for weekly schedules, as SonarQube may
+// report a leftover day on a daily one.
 func isRunTimeUpToDate(spec *v1alpha1.RemediationAgentScheduleParameters, observation *v1alpha1.RemediationAgentScheduleObservation) bool {
 	return spec.Frequency == observation.Frequency &&
-		ptr.Deref(spec.DayOfWeek, "") == observation.DayOfWeek &&
+		(spec.Frequency != frequencyWeekly || ptr.Deref(spec.DayOfWeek, "") == observation.DayOfWeek) &&
 		helpers.IsComparablePtrEqualComparable(spec.Hour, observation.Hour) &&
 		helpers.IsComparablePtrEqualComparable(spec.Timezone, observation.Timezone)
 }
@@ -200,7 +211,7 @@ func isProjectSelectionUpToDate(spec *v1alpha1.RemediationAgentScheduleParameter
 // GenerateRemediationAgentScheduleCreateOptions builds the options creating the
 // schedule described by spec.
 func GenerateRemediationAgentScheduleCreateOptions(spec *v1alpha1.RemediationAgentScheduleParameters) *sonar.RemediationAgentCreateScheduledAgentConfigOptions {
-	options := GenerateRemediationAgentScheduleUpdateOptions(spec, nil)
+	options := generateRemediationAgentScheduleOptions(spec, nil)
 
 	return &sonar.RemediationAgentCreateScheduledAgentConfigOptions{
 		ProjectKey:           ptr.Deref(spec.ProjectKey, ""),
@@ -220,7 +231,22 @@ func GenerateRemediationAgentScheduleCreateOptions(spec *v1alpha1.RemediationAge
 // the schedule with the one described by spec. SonarQube replaces the whole
 // configuration, so fields unset in spec keep their observed value, or take the
 // SonarQube default when there is no observation.
-func GenerateRemediationAgentScheduleUpdateOptions(spec *v1alpha1.RemediationAgentScheduleParameters, observation *v1alpha1.RemediationAgentScheduleObservation) *sonar.RemediationAgentUpdateScheduledAgentConfigOptions {
+//
+// It fails when spec leaves the project selection unset while SonarQube holds
+// SELECTED with no project left, as resending that selection is rejected and
+// falling back to ALL would run the agent on every project.
+func GenerateRemediationAgentScheduleUpdateOptions(spec *v1alpha1.RemediationAgentScheduleParameters, observation *v1alpha1.RemediationAgentScheduleObservation) (*sonar.RemediationAgentUpdateScheduledAgentConfigOptions, error) {
+	options := generateRemediationAgentScheduleOptions(spec, observation)
+	if spec.ProjectSelectionMode == nil && options.ProjectSelectionMode == selectionModeSelected && len(options.SelectedProjectKeys) == 0 {
+		return nil, errors.New(errEmptyObservedSelection)
+	}
+
+	return options, nil
+}
+
+// generateRemediationAgentScheduleOptions builds the options described by
+// spec, completed from observation.
+func generateRemediationAgentScheduleOptions(spec *v1alpha1.RemediationAgentScheduleParameters, observation *v1alpha1.RemediationAgentScheduleObservation) *sonar.RemediationAgentUpdateScheduledAgentConfigOptions {
 	observed := ptr.Deref(observation, v1alpha1.RemediationAgentScheduleObservation{})
 
 	options := &sonar.RemediationAgentUpdateScheduledAgentConfigOptions{

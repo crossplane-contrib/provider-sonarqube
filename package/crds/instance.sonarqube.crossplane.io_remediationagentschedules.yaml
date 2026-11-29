@@ -136,8 +136,9 @@ spec:
                     - message: projectKey is immutable
                       rule: self == oldSelf
                   projectKeyRef:
-                    description: ProjectKeyRef references a Project to retrieve its
-                      key.
+                    description: |-
+                      ProjectKeyRef references a Project to retrieve its key. Immutable, like
+                      ProjectKey.
                     properties:
                       name:
                         description: Name of the referenced object.
@@ -170,9 +171,13 @@ spec:
                     required:
                     - name
                     type: object
+                    x-kubernetes-validations:
+                    - message: projectKeyRef.name is immutable
+                      rule: self.name == oldSelf.name
                   projectKeySelector:
-                    description: ProjectKeySelector selects a Project to retrieve
-                      its key.
+                    description: |-
+                      ProjectKeySelector selects a Project to retrieve its key. Immutable, like
+                      ProjectKey.
                     properties:
                       matchControllerRef:
                         description: |-
@@ -211,6 +216,9 @@ spec:
                             type: string
                         type: object
                     type: object
+                    x-kubernetes-validations:
+                    - message: projectKeySelector is immutable
+                      rule: self == oldSelf
                   projectSelectionMode:
                     description: |-
                       ProjectSelectionMode selects the projects the instance-wide schedule
@@ -304,7 +312,9 @@ spec:
                     description: |-
                       SelectedProjectKeys are the keys of the projects the instance-wide
                       schedule applies to when ProjectSelectionMode is SELECTED. This list is
-                      exhaustive: any other project is removed from the selection.
+                      exhaustive: any other project is removed from the selection. Ignored
+                      with any other mode, so that keys resolved from references or
+                      late-initialized do not block switching to ALL.
                     items:
                       type: string
                     minItems: 1
@@ -332,11 +342,16 @@ spec:
                   rule: '!(has(self.projectKey) || has(self.projectKeyRef) || has(self.projectKeySelector))
                     || !(has(self.projectSelectionMode) || has(self.selectedProjectKeys)
                     || has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector))'
-                - message: selected projects must be set if, and only if, projectSelectionMode
+                - message: selected projects are required when projectSelectionMode
                     is SELECTED
-                  rule: (has(self.projectSelectionMode) && self.projectSelectionMode
-                    == 'SELECTED') == (has(self.selectedProjectKeys) || has(self.selectedProjectKeyRefs)
-                    || has(self.selectedProjectKeySelector))
+                  rule: '!has(self.projectSelectionMode) || self.projectSelectionMode
+                    != ''SELECTED'' || has(self.selectedProjectKeys) || has(self.selectedProjectKeyRefs)
+                    || has(self.selectedProjectKeySelector)'
+                - message: selectedProjectKeyRefs and selectedProjectKeySelector are
+                    only valid when projectSelectionMode is SELECTED
+                  rule: '!(has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector))
+                    || (has(self.projectSelectionMode) && self.projectSelectionMode
+                    == ''SELECTED'')'
               managementPolicies:
                 default:
                 - '*'

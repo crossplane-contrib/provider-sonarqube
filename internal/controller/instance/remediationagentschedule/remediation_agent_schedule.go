@@ -222,7 +222,11 @@ func (c *external) Update(ctx context.Context, schedule *v1alpha1.RemediationAge
 	}
 
 	observation := instance.GenerateRemediationAgentScheduleObservation(config)
-	options := instance.GenerateRemediationAgentScheduleUpdateOptions(&schedule.Spec.ForProvider, &observation)
+
+	options, err := instance.GenerateRemediationAgentScheduleUpdateOptions(&schedule.Spec.ForProvider, &observation)
+	if err != nil {
+		return managed.ExternalUpdate{}, errors.Wrap(err, errUpdateSchedule)
+	}
 
 	_, resp, err := c.client.UpdateScheduledAgentConfig(ctx, scheduleID, options) //nolint:bodyclose // closed via helpers.CloseBody
 	defer helpers.CloseBody(resp)

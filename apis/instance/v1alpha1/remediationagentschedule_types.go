@@ -36,7 +36,8 @@ import (
 // +kubebuilder:validation:XValidation:rule="self.frequency != 'WEEKLY' || has(self.dayOfWeek)",message="dayOfWeek is required when frequency is WEEKLY"
 // +kubebuilder:validation:XValidation:rule="self.frequency != 'DAILY' || !has(self.dayOfWeek)",message="dayOfWeek must not be set when frequency is DAILY"
 // +kubebuilder:validation:XValidation:rule="!(has(self.projectKey) || has(self.projectKeyRef) || has(self.projectKeySelector)) || !(has(self.projectSelectionMode) || has(self.selectedProjectKeys) || has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector))",message="projectSelectionMode and selected projects are only valid on the instance-wide schedule"
-// +kubebuilder:validation:XValidation:rule="(has(self.projectSelectionMode) && self.projectSelectionMode == 'SELECTED') == (has(self.selectedProjectKeys) || has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector))",message="selected projects must be set if, and only if, projectSelectionMode is SELECTED"
+// +kubebuilder:validation:XValidation:rule="!has(self.projectSelectionMode) || self.projectSelectionMode != 'SELECTED' || has(self.selectedProjectKeys) || has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector)",message="selected projects are required when projectSelectionMode is SELECTED"
+// +kubebuilder:validation:XValidation:rule="!(has(self.selectedProjectKeyRefs) || has(self.selectedProjectKeySelector)) || (has(self.projectSelectionMode) && self.projectSelectionMode == 'SELECTED')",message="selectedProjectKeyRefs and selectedProjectKeySelector are only valid when projectSelectionMode is SELECTED"
 type RemediationAgentScheduleParameters struct {
 	// ProjectKey is the key of the project whose schedule is managed. Leave it,
 	// ProjectKeyRef and ProjectKeySelector unset to manage the instance-wide
@@ -48,12 +49,16 @@ type RemediationAgentScheduleParameters struct {
 	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="projectKey is immutable"
 	ProjectKey *string `json:"projectKey,omitempty"`
 
-	// ProjectKeyRef references a Project to retrieve its key.
+	// ProjectKeyRef references a Project to retrieve its key. Immutable, like
+	// ProjectKey.
 	// +optional
+	// +kubebuilder:validation:XValidation:rule="self.name == oldSelf.name",message="projectKeyRef.name is immutable"
 	ProjectKeyRef *xpv1.Reference `json:"projectKeyRef,omitempty"`
 
-	// ProjectKeySelector selects a Project to retrieve its key.
+	// ProjectKeySelector selects a Project to retrieve its key. Immutable, like
+	// ProjectKey.
 	// +optional
+	// +kubebuilder:validation:XValidation:rule="self == oldSelf",message="projectKeySelector is immutable"
 	ProjectKeySelector *xpv1.Selector `json:"projectKeySelector,omitempty"`
 
 	// Enabled turns scheduled remediation on or off.
@@ -108,7 +113,9 @@ type RemediationAgentScheduleParameters struct {
 
 	// SelectedProjectKeys are the keys of the projects the instance-wide
 	// schedule applies to when ProjectSelectionMode is SELECTED. This list is
-	// exhaustive: any other project is removed from the selection.
+	// exhaustive: any other project is removed from the selection. Ignored
+	// with any other mode, so that keys resolved from references or
+	// late-initialized do not block switching to ALL.
 	// +optional
 	// +listType=set
 	// +kubebuilder:validation:MinItems=1
