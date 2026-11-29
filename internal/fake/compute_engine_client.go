@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:dupl // Mocks of two-method clients share this shape, but implement distinct interfaces.
 package fake
 
 import (

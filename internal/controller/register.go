@@ -41,6 +41,7 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/rule"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/scalicenseprofile"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/settings"
+	"github.com/crossplane/provider-sonarqube/internal/controller/integration/aicodefixconfiguration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almazure"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almbitbucket"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almbitbucketcloud"
@@ -48,6 +49,7 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almgitlab"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/githubconfiguration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/gitlabconfiguration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/integration/llmprovider"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/slackintegration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/webhook"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
@@ -88,6 +90,8 @@ func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
 		gitlabconfiguration.SetupGated,
 		slackintegration.SetupGated,
 		webhook.SetupGated,
+		llmprovider.SetupGated,
+		aicodefixconfiguration.SetupGated,
 	} {
 		err := setup(mgr, opts)
 		if err != nil {
