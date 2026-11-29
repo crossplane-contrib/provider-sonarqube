@@ -23,6 +23,7 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/pkg/errors"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
@@ -133,5 +134,24 @@ func TestReportErrors(t *testing.T) {
 	_, err = e.Update(context.Background(), resource)
 	if !errors.Is(err, errBoom) {
 		t.Errorf("Update() error = %v, want %v", err, errBoom)
+	}
+}
+
+// TestReportSkippedOnDeletion verifies a failing report endpoint does not
+// block the deletion: the report settings are not observed once deleted.
+func TestReportSkippedOnDeletion(t *testing.T) {
+	t.Parallel()
+
+	e := newReportExternal(&fake.MockGovernanceReportsClient{
+		StatusFn: func(_ *sonar.GovernanceReportsStatusOptions) (*sonar.GovernanceReportsStatus, *http.Response, error) {
+			return nil, nil, errBoom
+		},
+	})
+	resource := newReportResource(&v1alpha1.GovernanceReportParameters{Frequency: new("daily")})
+	resource.SetDeletionTimestamp(new(metav1.Now()))
+
+	observation, err := e.Observe(context.Background(), resource)
+	if err != nil || !observation.ResourceExists {
+		t.Fatalf("Observe() = %+v, %v, want an existing resource", observation, err)
 	}
 }

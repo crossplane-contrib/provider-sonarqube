@@ -179,9 +179,15 @@ func (c *external) Observe(ctx context.Context, application *v1alpha1.Applicatio
 		return managed.ExternalObservation{}, err
 	}
 
-	report, err := instance.ObserveGovernanceReport(ctx, c.reports, externalName, application.Spec.ForProvider.Report)
-	if err != nil {
-		return managed.ExternalObservation{}, errors.Wrap(err, errObserveApplication)
+	// The report settings are only needed to detect drift: skip their lookup
+	// while the application is being deleted, so that a failing report
+	// endpoint does not block the deletion.
+	var report *v1alpha1.GovernanceReportObservation
+	if !meta.WasDeleted(application) {
+		report, err = instance.ObserveGovernanceReport(ctx, c.reports, externalName, application.Spec.ForProvider.Report)
+		if err != nil {
+			return managed.ExternalObservation{}, errors.Wrap(err, errObserveApplication)
+		}
 	}
 
 	application.Status.AtProvider = instance.GenerateApplicationObservation(&result.Application, branchProjects)
