@@ -43,7 +43,16 @@ func TestDashboardResolveReferences(t *testing.T) {
 				return kerrors.NewNotFound(schema.GroupResource{}, key.Name)
 			}
 
-			setExtName(obj, key.Name+"-key")
+			// The external name still holds the resource name, as it does
+			// before the target is created: only the spec key may be used.
+			setExtName(obj, key.Name)
+
+			switch target := obj.(type) {
+			case *Project:
+				target.Spec.ForProvider.Key = key.Name + "-key"
+			case *Portfolio:
+				target.Spec.ForProvider.Key = key.Name + "-key"
+			}
 
 			return nil
 		},

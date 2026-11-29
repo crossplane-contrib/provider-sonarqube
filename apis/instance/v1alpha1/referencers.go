@@ -238,7 +238,7 @@ func (dashboard *Dashboard) ResolveReferences(ctx context.Context, readerClient 
 
 	projectResponse, err := resolver.Resolve(ctx, reference.ResolutionRequest{
 		CurrentValue: reference.FromPtrValue(dashboard.Spec.ForProvider.ProjectKey),
-		Extract:      reference.ExternalName(),
+		Extract:      ProjectKey(),
 		Namespace:    dashboard.GetNamespace(),
 		Reference:    dashboard.Spec.ForProvider.ProjectKeyRef,
 		Selector:     dashboard.Spec.ForProvider.ProjectKeySelector,
@@ -256,7 +256,7 @@ func (dashboard *Dashboard) ResolveReferences(ctx context.Context, readerClient 
 
 	portfolioResponse, err := resolver.Resolve(ctx, reference.ResolutionRequest{
 		CurrentValue: reference.FromPtrValue(dashboard.Spec.ForProvider.PortfolioKey),
-		Extract:      reference.ExternalName(),
+		Extract:      PortfolioKey(),
 		Namespace:    dashboard.GetNamespace(),
 		Reference:    dashboard.Spec.ForProvider.PortfolioKeyRef,
 		Selector:     dashboard.Spec.ForProvider.PortfolioKeySelector,
@@ -273,6 +273,34 @@ func (dashboard *Dashboard) ResolveReferences(ctx context.Context, readerClient 
 	dashboard.Spec.ForProvider.PortfolioKeyRef = portfolioResponse.ResolvedReference
 
 	return nil
+}
+
+// ProjectKey extracts the key of a referenced Project. Unlike its external
+// name, which holds the resource name until the project is created, the key
+// is right from the start, so it suits fields that cannot change once set.
+func ProjectKey() reference.ExtractValueFn {
+	return func(mg resource.Managed) string {
+		project, ok := mg.(*Project)
+		if !ok {
+			return ""
+		}
+
+		return project.Spec.ForProvider.Key
+	}
+}
+
+// PortfolioKey extracts the key of a referenced Portfolio. Unlike its external
+// name, which holds the resource name until the portfolio is created, the key
+// is right from the start, so it suits fields that cannot change once set.
+func PortfolioKey() reference.ExtractValueFn {
+	return func(mg resource.Managed) string {
+		portfolio, ok := mg.(*Portfolio)
+		if !ok {
+			return ""
+		}
+
+		return portfolio.Spec.ForProvider.Key
+	}
 }
 
 // ResolveReferences resolves references to other managed resources for
