@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:dupl // Same shape as MockGitLabConfigurationsClient, but bound to distinct SonarQube API types.
 package fake
 
 import (
