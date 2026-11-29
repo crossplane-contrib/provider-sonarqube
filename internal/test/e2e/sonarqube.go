@@ -572,6 +572,21 @@ func (f *Framework) FetchSCALicenseProfile(ctx context.Context, id string) (*son
 	return res, nil
 }
 
+// FetchDashboard returns the SonarQube custom dashboard with the given ID, or
+// (nil, nil) if no such dashboard exists. Custom dashboards are an Enterprise
+// Edition feature.
+func (f *Framework) FetchDashboard(ctx context.Context, id string) (*sonar.DashboardsDashboardResponse, error) {
+	res, resp, err := f.Sonar.V2.Dashboards.Get(ctx, id)
+	defer helpers.CloseBody(resp)
+	if common.IsResponseNotFound(resp) {
+		return nil, nil //nolint:nilnil // intentional: 404 is the natural absence sentinel
+	}
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
+}
+
 // SCALicenseProfileProjects returns the sorted keys of the projects assigned
 // to the SCA license profile with the given identifier.
 func (f *Framework) SCALicenseProfileProjects(ctx context.Context, id string) ([]string, error) {
