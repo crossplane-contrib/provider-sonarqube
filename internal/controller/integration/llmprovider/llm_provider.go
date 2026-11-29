@@ -19,6 +19,7 @@ package llmprovider
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"strings"
 
@@ -63,6 +64,9 @@ const (
 	errDeleteProvider = "cannot delete LLM provider"
 	// errGetSavedSecrets indicates the connection secret could not be read.
 	errGetSavedSecrets = "cannot get saved secrets"
+	// errPublishSecrets indicates the secrets applied to SonarQube could not
+	// be saved to the connection secret.
+	errPublishSecrets = "cannot save the secrets applied to the LLM provider to the connection secret"
 
 	// errExternalNameNotSet indicates external name is not set.
 	errExternalNameNotSet = "external name is not set for LLMProvider resource %s"
@@ -135,7 +139,11 @@ func (c *connector) Connect(ctx context.Context, llmProvider *v1alpha1.LLMProvid
 		return nil, errors.Wrap(err, errGetPC)
 	}
 
-	return &external{kubeClient: c.kube, client: c.newServiceFn(*config)}, nil
+	return &external{
+		kubeClient: c.kube,
+		client:     c.newServiceFn(*config),
+		publisher:  managed.NewAPILocalSecretPublisher(c.kube, c.kube.Scheme()),
+	}, nil
 }
 
 // external implements the ExternalClient interface for LLMProvider
@@ -143,6 +151,10 @@ func (c *connector) Connect(ctx context.Context, llmProvider *v1alpha1.LLMProvid
 type external struct {
 	kubeClient client.Client
 	client     integration.LLMConnectivityClient
+	// publisher saves the secrets applied to SonarQube when Update fails
+	// after applying them, since the reconciler only publishes the
+	// connection details of a successful Update.
+	publisher managed.LocalConnectionPublisher
 }
 
 // Observe checks whether the LLMProvider exists in SonarQube and whether it,
@@ -242,7 +254,10 @@ func (c *external) Create(ctx context.Context, llmProvider *v1alpha1.LLMProvider
 
 // Update updates the LLMProvider in SonarQube when its label or
 // configuration drifted, then maps the AI capabilities that are not mapped
-// to it as desired.
+// to it as desired. When a mapping fails after the provider was updated,
+// the secrets now applied to SonarQube are still saved to the connection
+// secret, so that the next Observe does not report them as drift and
+// update the provider again.
 func (c *external) Update(ctx context.Context, llmProvider *v1alpha1.LLMProvider) (managed.ExternalUpdate, error) {
 	externalName := meta.GetExternalName(llmProvider)
 	if externalName == "" {
@@ -266,23 +281,26 @@ func (c *external) Update(ctx context.Context, llmProvider *v1alpha1.LLMProvider
 		return managed.ExternalUpdate{}, err
 	}
 
-	if !integration.IsLLMProviderConfigurationUpToDate(spec, observation, secrets, saved) {
+	providerUpdated := !integration.IsLLMProviderConfigurationUpToDate(spec, observation, secrets, saved)
+	if providerUpdated {
 		err = c.updateProvider(ctx, externalName, spec, secrets)
 		if err != nil {
 			return managed.ExternalUpdate{}, err
 		}
 	}
 
-	for _, mapping := range integration.OutdatedLLMProviderModelMappings(spec, observation) {
-		_, resp, err := c.client.UpsertProviderMapping(ctx, integration.GenerateLLMProviderMappingUpsertOptions(externalName, &mapping)) //nolint:bodyclose // closed via helpers.CloseBody
-		helpers.CloseBody(resp)
+	connectionDetails := secrets.ConnectionDetails()
 
-		if err != nil {
-			return managed.ExternalUpdate{}, errors.Wrapf(err, errUpsertMapping, mapping.AICapability)
+	err = c.upsertMappings(ctx, externalName, spec, observation)
+	if err != nil {
+		if providerUpdated {
+			err = c.saveAppliedSecrets(ctx, llmProvider, connectionDetails, err)
 		}
+
+		return managed.ExternalUpdate{}, err
 	}
 
-	return managed.ExternalUpdate{ConnectionDetails: secrets.ConnectionDetails()}, nil
+	return managed.ExternalUpdate{ConnectionDetails: connectionDetails}, nil
 }
 
 // Delete removes the LLMProvider from SonarQube. SonarQube refuses to
@@ -343,6 +361,34 @@ func (c *external) updateProvider(ctx context.Context, providerID string, spec *
 	}
 
 	return nil
+}
+
+// upsertMappings maps to the provider the AI capabilities that are not
+// mapped to it as desired, stopping at the first failure.
+func (c *external) upsertMappings(ctx context.Context, providerID string, spec *v1alpha1.LLMProviderParameters, observation *v1alpha1.LLMProviderObservation) error {
+	for _, mapping := range integration.OutdatedLLMProviderModelMappings(spec, observation) {
+		_, resp, err := c.client.UpsertProviderMapping(ctx, integration.GenerateLLMProviderMappingUpsertOptions(providerID, &mapping)) //nolint:bodyclose // closed via helpers.CloseBody
+		helpers.CloseBody(resp)
+
+		if err != nil {
+			return errors.Wrapf(err, errUpsertMapping, mapping.AICapability)
+		}
+	}
+
+	return nil
+}
+
+// saveAppliedSecrets saves the secrets applied to SonarQube to the
+// connection secret after Update failed with updateErr, which the reconciler
+// would otherwise not publish. It returns updateErr, joined with the
+// publishing error if any.
+func (c *external) saveAppliedSecrets(ctx context.Context, llmProvider *v1alpha1.LLMProvider, connectionDetails managed.ConnectionDetails, updateErr error) error {
+	_, err := c.publisher.PublishConnection(ctx, llmProvider, connectionDetails)
+	if err != nil {
+		return stderrors.Join(updateErr, errors.Wrap(err, errPublishSecrets))
+	}
+
+	return updateErr
 }
 
 // getDefinition returns the definition of the given provider type, or nil

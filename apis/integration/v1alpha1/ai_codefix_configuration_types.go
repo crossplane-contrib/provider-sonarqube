@@ -39,7 +39,13 @@ const (
 // AICodeFixConfigurationParameters are the configurable fields of an
 // AICodeFixConfiguration.
 //
-// +kubebuilder:validation:XValidation:rule="self.enablement == 'ENABLED_FOR_SOME_PROJECTS' || ((!has(self.enabledProjectKeys) || size(self.enabledProjectKeys) == 0) && (!has(self.enabledProjectKeyRefs) || size(self.enabledProjectKeyRefs) == 0) && !has(self.enabledProjectKeySelector))",message="enabledProjectKeys, enabledProjectKeyRefs and enabledProjectKeySelector are only allowed when enablement is ENABLED_FOR_SOME_PROJECTS"
+// enabledProjectKeys is not checked by the rule below: reference resolution
+// writes it into the spec under the provider's field manager, so a user
+// switching enablement away from ENABLED_FOR_SOME_PROJECTS could not clear
+// it with kubectl apply. It is ignored unless enablement is
+// ENABLED_FOR_SOME_PROJECTS.
+//
+// +kubebuilder:validation:XValidation:rule="self.enablement == 'ENABLED_FOR_SOME_PROJECTS' || ((!has(self.enabledProjectKeyRefs) || size(self.enabledProjectKeyRefs) == 0) && !has(self.enabledProjectKeySelector))",message="enabledProjectKeyRefs and enabledProjectKeySelector are only allowed when enablement is ENABLED_FOR_SOME_PROJECTS"
 type AICodeFixConfigurationParameters struct {
 	// Enablement is the AI CodeFix enablement scope.
 	// +kubebuilder:validation:Required
@@ -47,7 +53,7 @@ type AICodeFixConfigurationParameters struct {
 	Enablement string `json:"enablement"`
 
 	// EnabledProjectKeys is the exhaustive list of keys of the projects AI
-	// CodeFix is enabled for. Only allowed when Enablement is
+	// CodeFix is enabled for. Ignored unless Enablement is
 	// ENABLED_FOR_SOME_PROJECTS.
 	// +optional
 	// +listType=set

@@ -122,8 +122,12 @@ spec:
                         has an HTTP headers field (e.g. CUSTOM_PROXY) accept headers.
                       properties:
                         name:
-                          description: Name is the HTTP header name.
+                          description: |-
+                            Name is the HTTP header name. It is limited to the characters allowed
+                            in Secret keys, since the value of a secret header is saved in the
+                            connection secret under a key derived from the name.
                           minLength: 1
+                          pattern: ^[-._a-zA-Z0-9]+$
                           type: string
                         value:
                           description: |-

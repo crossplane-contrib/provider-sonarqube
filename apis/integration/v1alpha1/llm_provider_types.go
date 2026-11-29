@@ -31,9 +31,12 @@ import (
 //
 // +kubebuilder:validation:XValidation:rule="has(self.value) != has(self.valueSecretRef)",message="exactly one of value or valueSecretRef must be set"
 type LLMProviderHTTPHeader struct {
-	// Name is the HTTP header name.
+	// Name is the HTTP header name. It is limited to the characters allowed
+	// in Secret keys, since the value of a secret header is saved in the
+	// connection secret under a key derived from the name.
 	// +kubebuilder:validation:Required
 	// +kubebuilder:validation:MinLength=1
+	// +kubebuilder:validation:Pattern=`^[-._a-zA-Z0-9]+$`
 	Name string `json:"name"`
 
 	// Value is the plain-text header value. Exactly one of Value or

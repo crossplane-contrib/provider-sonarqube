@@ -25,6 +25,7 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
@@ -599,6 +600,79 @@ func TestUpdate(t *testing.T) {
 			checkError(t, "Update", tc.wantErr, err)
 		})
 	}
+}
+
+// rotatedMappingFailsMock returns a client that accepts provider updates,
+// counting them in updates, and rejects every mapping.
+func rotatedMappingFailsMock(updates *int) *fake.MockLLMConnectivityClient {
+	mock := newMockClient()
+	mock.UpdateProviderFn = func(string, *sonar.LlmConnectivityUpdateProviderOptions) (*sonar.LlmConnectivityLlmProviderResponse, *http.Response, error) {
+		*updates++
+
+		return nil, okResponse(), nil
+	}
+	mock.UpsertProviderMappingFn = func(*sonar.LlmConnectivityUpsertProviderMappingOptions) (*sonar.LlmConnectivityProviderMappingResponse, *http.Response, error) {
+		return nil, &http.Response{StatusCode: http.StatusBadRequest, Body: http.NoBody}, errors.New("unknown model")
+	}
+
+	return mock
+}
+
+// TestUpdateSecretRotatedMappingFails tests that the secrets applied to
+// SonarQube are saved when a mapping fails after a secret rotation, so that
+// the provider is not updated again on every reconcile.
+func TestUpdateSecretRotatedMappingFails(t *testing.T) {
+	t.Parallel()
+
+	t.Run("SecretsSaved", func(t *testing.T) {
+		t.Parallel()
+
+		updates := 0
+		mock := rotatedMappingFailsMock(&updates)
+
+		connSecret := secret(testConnSecret, map[string]string{"configuration.apiKey": "sk-old"})
+		connSecret.Type = resource.SecretTypeConnection
+		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(secret("openai", map[string]string{"apiKey": testAPIKey}), connSecret).Build()
+		e := &external{kubeClient: kube, client: mock, publisher: managed.NewAPILocalSecretPublisher(kube, kube.Scheme())}
+
+		for range 2 {
+			mg := observed(t, kube, mock)
+			mg.Spec.ForProvider.ModelMappings[0].ModelIdentifier = "gpt-5"
+
+			_, err := e.Update(context.Background(), mg)
+			checkError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
+		}
+
+		if updates != 1 {
+			t.Errorf("UpdateProvider() calls = %d, want 1: the rotated secret was not saved", updates)
+		}
+
+		got := &corev1.Secret{}
+
+		err := kube.Get(context.Background(), types.NamespacedName{Namespace: testNamespace, Name: testConnSecret}, got)
+		if err != nil || string(got.Data["configuration.apiKey"]) != testAPIKey {
+			t.Errorf("connection secret = %v, %v, want the rotated API key", got.Data, err)
+		}
+	})
+
+	t.Run("PublishFails", func(t *testing.T) {
+		t.Parallel()
+
+		updates := 0
+		mock := rotatedMappingFailsMock(&updates)
+
+		// An uncontrolled Opaque Secret cannot be written by the publisher.
+		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(
+			secret("openai", map[string]string{"apiKey": testAPIKey}),
+			secret(testConnSecret, map[string]string{"configuration.apiKey": "sk-old"}),
+		).Build()
+		mg := observed(t, kube, mock)
+		mg.Spec.ForProvider.ModelMappings[0].ModelIdentifier = "gpt-5"
+
+		_, err := (&external{kubeClient: kube, client: mock, publisher: managed.NewAPILocalSecretPublisher(kube, kube.Scheme())}).Update(context.Background(), mg)
+		checkError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
+		checkError(t, "Update", errPublishSecrets, err)
+	})
 }
 
 // TestDelete tests deleting LLMProvider resources.
