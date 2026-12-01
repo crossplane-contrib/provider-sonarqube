@@ -71,7 +71,7 @@ KIND_CLUSTER_NAME ?= $(BUILD_REGISTRY)-inttests
 # "flag needs an argument" when CROSSPLANE_VERSION is empty. Pinning here
 # also keeps e2e runs reproducible.
 # renovate: datasource=helm depName=crossplane registryUrl=https://charts.crossplane.io/stable
-CROSSPLANE_VERSION ?= 2.4.3
+CROSSPLANE_VERSION ?= 2.5.0
 
 -include build/makelib/controlplane.mk
 -include build/makelib/local.xpkg.mk
