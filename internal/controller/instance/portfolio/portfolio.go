@@ -116,6 +116,7 @@ func Setup(mgr ctrl.Manager, options helpers.Options) error {
 			kube:         mgr.GetClient(),
 			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
 			newServiceFn: instance.NewPortfoliosClient,
+			newReportsFn: instance.NewGovernanceReportsClient,
 		}),
 		helpers.WithSpecExternalName(mgr.GetClient(), func(mg *v1alpha1.Portfolio) string {
 			return mg.Spec.ForProvider.Key
@@ -143,6 +144,7 @@ type connector struct {
 	kube         client.Client
 	usage        *resource.ProviderConfigUsageTracker
 	newServiceFn func(config common.Config) instance.PortfoliosClient
+	newReportsFn func(config common.Config) instance.GovernanceReportsClient
 }
 
 // Connect produces an ExternalClient by tracking ProviderConfig usage,
@@ -164,12 +166,13 @@ func (c *connector) Connect(ctx context.Context, portfolio *v1alpha1.Portfolio) 
 
 	svc := c.newServiceFn(*config)
 
-	return &external{client: svc}, nil
+	return &external{client: svc, reports: c.newReportsFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for Portfolio resources.
 type external struct {
-	client instance.PortfoliosClient
+	client  instance.PortfoliosClient
+	reports instance.GovernanceReportsClient
 }
 
 // Observe checks if the Portfolio exists in SonarQube and whether it
@@ -193,13 +196,18 @@ func (c *external) Observe(ctx context.Context, portfolio *v1alpha1.Portfolio) (
 
 	observation := instance.GeneratePortfolioObservation(result)
 
-	// The parent is only needed to detect drift: skip its lookup while the
-	// portfolio is being deleted, so that a failing parent lookup does not
-	// block the deletion.
+	// The parent and report settings are only needed to detect drift: skip
+	// their lookup while the portfolio is being deleted, so that a failing
+	// lookup does not block the deletion.
 	if !meta.WasDeleted(portfolio) {
 		observation.Parent, err = c.observeParent(ctx, externalName, portfolio.Spec.ForProvider.Parent)
 		if err != nil {
 			return managed.ExternalObservation{}, err
+		}
+
+		observation.Report, err = instance.ObserveGovernanceReport(ctx, c.reports, externalName, portfolio.Spec.ForProvider.Report)
+		if err != nil {
+			return managed.ExternalObservation{}, errors.Wrap(err, errObservePortfolio)
 		}
 	}
 
@@ -241,8 +249,8 @@ func (c *external) Create(ctx context.Context, portfolio *v1alpha1.Portfolio) (m
 }
 
 // Update updates the Portfolio name, description, parent and selection
-// mode in SonarQube, then reconciles its projects, applications and
-// referenced portfolios.
+// mode in SonarQube, then reconciles its projects, applications,
+// referenced portfolios and report settings.
 func (c *external) Update(ctx context.Context, portfolio *v1alpha1.Portfolio) (managed.ExternalUpdate, error) {
 	externalName := meta.GetExternalName(portfolio)
 	if externalName == "" {
@@ -286,6 +294,11 @@ func (c *external) Update(ctx context.Context, portfolio *v1alpha1.Portfolio) (m
 	err = c.updateSubPortfolios(ctx, externalName, instance.PortfolioSubPortfoliosToAdd(spec, observation), instance.PortfolioSubPortfoliosToRemove(spec, observation))
 	if err != nil {
 		return managed.ExternalUpdate{}, err
+	}
+
+	err = instance.UpdateGovernanceReport(ctx, c.reports, externalName, spec.Report, observation.Report)
+	if err != nil {
+		return managed.ExternalUpdate{}, errors.Wrap(err, errUpdatePortfolio)
 	}
 
 	return managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}, nil

@@ -395,6 +395,10 @@ func IsPortfolioUpToDate(spec *v1alpha1.PortfolioParameters, observation *v1alph
 		return false
 	}
 
+	if !IsGovernanceReportUpToDate(spec.Report, observation.Report) {
+		return false
+	}
+
 	if normalizeSelectionMode(spec.SelectionMode) != normalizeSelectionMode(observation.SelectionMode) {
 		return false
 	}
@@ -403,6 +407,12 @@ func IsPortfolioUpToDate(spec *v1alpha1.PortfolioParameters, observation *v1alph
 		return false
 	}
 
+	return isPortfolioMembershipUpToDate(spec, observation)
+}
+
+// isPortfolioMembershipUpToDate returns true when the projects, applications
+// and referenced portfolios of the portfolio match the desired state.
+func isPortfolioMembershipUpToDate(spec *v1alpha1.PortfolioParameters, observation *v1alpha1.PortfolioObservation) bool {
 	return PortfolioProjectsDiff(spec, observation).IsEmpty() &&
 		PortfolioApplicationsDiff(spec, observation).IsEmpty() &&
 		len(PortfolioSubPortfoliosToAdd(spec, observation)) == 0 &&
