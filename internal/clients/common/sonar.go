@@ -21,6 +21,8 @@ import (
 	"crypto/tls"
 	"net"
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
@@ -274,6 +276,18 @@ func UseProviderConfig(ctx context.Context, kubeClient client.Client, managedRes
 	}
 }
 
+// validateBaseURL returns an error if the SonarQube client cannot use
+// baseURL: it appends a trailing slash when missing, then parses the result.
+func validateBaseURL(baseURL string) error {
+	if !strings.HasSuffix(baseURL, "/") {
+		baseURL += "/"
+	}
+
+	_, err := url.Parse(baseURL)
+
+	return errors.Wrap(err, "cannot parse baseUrl of ProviderConfig")
+}
+
 // buildConfigFromSpec builds a Config from the given ProviderConfigSpec.
 // secretNamespace is the namespace every credential secret must live in; nil
 // means the spec is cluster-scoped and secrets may live anywhere. A non-nil
@@ -281,6 +295,11 @@ func UseProviderConfig(ctx context.Context, kubeClient client.Client, managedRes
 // It does not track ProviderConfig usage: callers do that before building
 // the Config.
 func buildConfigFromSpec(ctx context.Context, kubeClient client.Client, managedResource resource.ModernManaged, spec v1alpha1.ProviderConfigSpec, secretNamespace *string) (*Config, error) {
+	err := validateBaseURL(spec.BaseURL)
+	if err != nil {
+		return nil, err
+	}
+
 	config := &Config{
 		BaseURL:            spec.BaseURL,
 		InsecureSkipVerify: ptr.Deref(spec.InsecureSkipVerify, false),
