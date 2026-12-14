@@ -27,6 +27,8 @@ import (
 const (
 	// ttl outlives any test, so that entries never expire mid-test.
 	ttl = 10 * time.Second
+	// creationGracePeriod is the default one, above ttl.
+	creationGracePeriod = 30 * time.Second
 	// maxEntries is large enough for any test.
 	maxEntries = 100
 )
@@ -36,7 +38,7 @@ const (
 func NewStore(t *testing.T) cache.Store {
 	t.Helper()
 
-	store, err := cache.NewStore(cache.Options{Enabled: true, TTL: ttl, MaxEntries: maxEntries})
+	store, err := cache.NewStore(cache.Options{Enabled: true, TTL: ttl, CreationGracePeriod: creationGracePeriod, MaxEntries: maxEntries})
 	if err != nil {
 		t.Fatalf("NewStore() error = %v", err)
 	}

@@ -25,10 +25,6 @@ import (
 )
 
 const (
-	// MaxTTL is the exclusive upper bound of Options.TTL: crossplane-runtime's
-	// creation grace period. See the package documentation.
-	MaxTTL = 30 * time.Second
-
 	// DefaultTTL is the default lifetime of a cached entry.
 	DefaultTTL = 20 * time.Second
 
@@ -40,8 +36,12 @@ const (
 type Options struct {
 	// Enabled turns the cache on. When false, Default returns a no-op Store.
 	Enabled bool
-	// TTL is the lifetime of a cached entry. It must be in (0, MaxTTL).
+	// TTL is the lifetime of a cached entry. It must be in
+	// (0, CreationGracePeriod).
 	TTL time.Duration
+	// CreationGracePeriod is crossplane-runtime's creation grace period, the
+	// exclusive upper bound of TTL. See the package documentation.
+	CreationGracePeriod time.Duration
 	// MaxEntries is the maximum number of cached entries. It must be
 	// strictly positive.
 	MaxEntries int
@@ -54,8 +54,8 @@ func (o Options) Validate() error {
 		return nil
 	}
 
-	if o.TTL <= 0 || o.TTL >= MaxTTL {
-		return errors.Errorf("observe cache TTL must be greater than 0 and lower than %s, got %s", MaxTTL, o.TTL)
+	if o.TTL <= 0 || o.TTL >= o.CreationGracePeriod {
+		return errors.Errorf("observe cache TTL must be greater than 0 and lower than the creation grace period (%s), got %s", o.CreationGracePeriod, o.TTL)
 	}
 
 	if o.MaxEntries <= 0 {
