@@ -73,7 +73,7 @@ func LateInitializePermissionsTemplate(spec *v1alpha1.PermissionsTemplateParamet
 	helpers.AssignIfNil(&spec.Description, observation.Description)
 	helpers.AssignIfNil(&spec.ProjectKeyPattern, observation.ProjectKeyPattern)
 	helpers.AssignIfNil(&spec.Default, observation.Default)
-	helpers.AssignIfNil(&spec.CreatorPermissions, observation.CreatorPermissions)
+	helpers.AssignIfNil(&spec.CreatorPermissions, slices.Clone(observation.CreatorPermissions))
 }
 
 // IsPermissionsTemplateLateInitialized checks if two PermissionsTemplate

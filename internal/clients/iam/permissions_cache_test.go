@@ -221,8 +221,8 @@ func TestGroupPermissionsIndex(t *testing.T) {
 		client := &zeroPagingPermissionsClient{stubPermissionsClient: newStubPermissionsClient(devs)}
 
 		_, err := GroupPermissionsIndex(context.Background(), client, cachetest.Disabled(), testProjectKey)
-		if err == nil || !strings.Contains(err.Error(), "zero PageSize") {
-			t.Errorf("GroupPermissionsIndex() error = %v, want a zero PageSize error", err)
+		if err == nil || !strings.Contains(err.Error(), "non-positive PageSize") {
+			t.Errorf("GroupPermissionsIndex() error = %v, want a non-positive PageSize error", err)
 		}
 	})
 

@@ -121,8 +121,8 @@ func walkPages[T any](ctx context.Context, pageSize int64, fetch PageFetcher[T],
 			return errors.Wrapf(err, "cannot fetch page %d", page)
 		}
 
-		if paging.PageSize == 0 {
-			return errors.Errorf("received zero PageSize in the paging of page %d from SonarQube", page)
+		if paging.PageSize <= 0 {
+			return errors.Errorf("received non-positive PageSize %d in the paging of page %d from SonarQube", paging.PageSize, page)
 		}
 
 		if visit(items) {
@@ -131,7 +131,9 @@ func walkPages[T any](ctx context.Context, pageSize int64, fetch PageFetcher[T],
 
 		// Rely on the requested page index rather than the returned one, so
 		// that a server echoing a wrong index cannot cause an endless loop.
-		if paging.Total <= page*paging.PageSize {
+		// (Total-1)/PageSize < page is Total <= page*PageSize without the
+		// overflow of the product.
+		if paging.Total <= 0 || (paging.Total-1)/paging.PageSize < page {
 			return nil
 		}
 	}

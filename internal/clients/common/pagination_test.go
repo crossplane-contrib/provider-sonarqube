@@ -20,6 +20,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"math"
 	"net/http"
 	"strings"
 	"testing"
@@ -133,6 +134,50 @@ func TestFetchAllPages(t *testing.T) {
 				if page != want {
 					t.Errorf("request %d = %+v, want %+v", index, page, want)
 				}
+			}
+		})
+	}
+}
+
+// TestFetchAllPagesUnusablePaging tests that a paging reporting a negative
+// or overflowing page size ends the walk.
+func TestFetchAllPagesUnusablePaging(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]struct {
+		paging    sonar.Paging
+		wantPages int
+		wantErr   bool
+	}{
+		"NegativePageSize": {
+			paging: sonar.Paging{PageSize: -1, Total: 1}, wantPages: 1, wantErr: true,
+		},
+		"OverflowingLastPage": {
+			paging: sonar.Paging{PageSize: math.MaxInt64 / 2, Total: math.MaxInt64}, wantPages: 3,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			requested := 0
+			fetch := func(_ context.Context, page sonar.PaginationArgs) ([]int, sonar.Paging, error) {
+				requested++
+				if requested > 10 {
+					return nil, sonar.Paging{}, errors.New("endless pagination")
+				}
+
+				return []int{int(page.Page)}, tc.paging, nil
+			}
+
+			_, err := FetchAllPages(context.Background(), 10, fetch)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("FetchAllPages() error = %v, wantErr %v", err, tc.wantErr)
+			}
+
+			if requested != tc.wantPages {
+				t.Errorf("FetchAllPages() requested %d pages, want %d", requested, tc.wantPages)
 			}
 		})
 	}

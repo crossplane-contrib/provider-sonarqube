@@ -21,6 +21,7 @@ package iam
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 
@@ -65,7 +66,7 @@ func LateInitializeGroup(spec *v1alpha1.GroupParameters, observation *v1alpha1.G
 
 	helpers.AssignIfNil(&spec.Description, observation.Description)
 
-	helpers.AssignIfNil(&spec.Permissions, observation.Permissions)
+	helpers.AssignIfNil(&spec.Permissions, slices.Clone(observation.Permissions))
 }
 
 // IsGroupLateInitialized checks if two Group specs are equal after
