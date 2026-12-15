@@ -107,6 +107,24 @@ func TestLateInitializePermissionsTemplate(t *testing.T) {
 	}
 }
 
+// TestLateInitializePermissionsTemplateCopiesCreatorPermissions tests that
+// the late-initialized creator permissions do not share the observation's
+// array.
+func TestLateInitializePermissionsTemplateCopiesCreatorPermissions(t *testing.T) {
+	t.Parallel()
+
+	spec := &v1alpha1.PermissionsTemplateParameters{Name: templateNameA}
+	observation := &v1alpha1.PermissionsTemplateObservation{CreatorPermissions: []string{"scan", "admin"}}
+
+	LateInitializePermissionsTemplate(spec, observation)
+
+	observation.CreatorPermissions[0] = "user"
+
+	if diff := cmp.Diff([]string{"scan", "admin"}, *spec.CreatorPermissions); diff != "" {
+		t.Fatalf("LateInitializePermissionsTemplate() creator permissions follow the observation (-want +got):\n%s", diff)
+	}
+}
+
 // TestIsPermissionsTemplateLateInitialized tests detecting late initialization.
 func TestIsPermissionsTemplateLateInitialized(t *testing.T) {
 	t.Parallel()
