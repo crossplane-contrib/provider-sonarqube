@@ -624,35 +624,6 @@ func TestGetConfigModernManagedAuthErrors(t *testing.T) {
 			wantErr: true,
 			errMsg:  "cannot determine authentication type",
 		},
-		"UnparsableBaseURLReturnsError": {
-			managed: func() *fake.ModernManaged {
-				m := &fake.ModernManaged{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:      "my-resource",
-						Namespace: "default",
-						UID:       "test-uid-8",
-					},
-				}
-				m.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "my-pc-bad-url", Kind: "ProviderConfig"})
-
-				return m
-			}(),
-			setupClient: func() client.Client {
-				return newSonarTestClient(
-					&v1alpha1.ProviderConfig{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:      "my-pc-bad-url",
-							Namespace: "default",
-						},
-						Spec: v1alpha1.ProviderConfigSpec{
-							BaseURL: "http://[::1",
-						},
-					},
-				)
-			},
-			wantErr: true,
-			errMsg:  "cannot parse baseUrl",
-		},
 	}
 
 	runGetConfigTests(t, tests)

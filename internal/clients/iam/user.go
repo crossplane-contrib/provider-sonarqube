@@ -73,7 +73,6 @@ func IsUserLateInitialized(former, current *v1alpha1.UserParameters) bool {
 		former.Name != current.Name ||
 		!helpers.IsComparablePtrEqualComparablePtr(former.Email, current.Email) ||
 		!helpers.IsComparablePtrEqualComparablePtr(former.Local, current.Local) ||
-		(former.ScmAccounts == nil) != (current.ScmAccounts == nil) ||
 		!AreUserScmAccountsUpToDate(former.ScmAccounts, current.ScmAccounts)
 }
 

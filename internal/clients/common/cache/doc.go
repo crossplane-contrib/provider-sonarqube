@@ -62,7 +62,6 @@ limitations under the License.
 //     with Scoped.InvalidateEntities: deleting a project must drop its
 //     cached permissions, whichever controller deleted it.
 //  4. The TTL must stay below crossplane-runtime's creation grace period
-//     (see Options.CreationGracePeriod), so that a resource created by
-//     this provider is always observed from fresh data once the grace
-//     period is over.
+//     (30s, see MaxTTL), so that a resource created by this provider is
+//     always observed from fresh data once the grace period is over.
 package cache

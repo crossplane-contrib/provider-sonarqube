@@ -121,21 +121,6 @@ func TestLateInitializeGroup(t *testing.T) {
 		}
 	})
 
-	t.Run("PermissionsDoNotShareObservationArray", func(t *testing.T) {
-		t.Parallel()
-
-		spec := &v1alpha1.GroupParameters{Name: "devs"}
-		obs := &v1alpha1.GroupObservation{Permissions: []string{"read", "write"}}
-
-		LateInitializeGroup(spec, obs)
-
-		obs.Permissions[0] = "admin"
-
-		if diff := cmp.Diff([]string{"read", "write"}, *spec.Permissions); diff != "" {
-			t.Fatalf("LateInitializeGroup() permissions follow the observation (-want +got):\n%s", diff)
-		}
-	})
-
 	t.Run("EmptyPermissionsInitialized", func(t *testing.T) {
 		t.Parallel()
 

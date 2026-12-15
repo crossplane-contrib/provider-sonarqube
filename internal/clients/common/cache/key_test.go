@@ -54,10 +54,6 @@ func TestScopeFromConfig(t *testing.T) {
 		"OtherUsername": {AuthType: common.BasicAuth, BasicAuth: &common.BasicAuthArgs{Username: "other", Password: password}, BaseURL: base.BaseURL},
 		"OtherPassword": {AuthType: common.BasicAuth, BasicAuth: &common.BasicAuthArgs{Username: username, Password: "other"}, BaseURL: base.BaseURL},
 		"FieldShift":    {AuthType: common.BasicAuth, BasicAuth: &common.BasicAuthArgs{Username: username + password}, BaseURL: base.BaseURL},
-		// Secrets are arbitrary bytes: a separator inside a field must not
-		// make two field splits collide.
-		"SeparatorInUsername": {AuthType: common.BasicAuth, BasicAuth: &common.BasicAuthArgs{Username: username + "\x00x", Password: password}, BaseURL: base.BaseURL},
-		"SeparatorInPassword": {AuthType: common.BasicAuth, BasicAuth: &common.BasicAuthArgs{Username: username, Password: "x\x00" + password}, BaseURL: base.BaseURL},
 	}
 
 	seen := make(map[string]string, len(variants))

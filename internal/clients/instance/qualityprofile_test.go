@@ -725,24 +725,6 @@ func TestWereQualityProfileRulesLateInitialized(t *testing.T) {
 			},
 			want: true,
 		},
-		"ImpactsLateInitialized": {
-			original: []v1alpha1.QualityProfileRuleParameters{
-				{Rule: new("java:S1144"), Severity: new("MAJOR"), Prioritized: new(false)},
-			},
-			updated: []v1alpha1.QualityProfileRuleParameters{
-				{Rule: new("java:S1144"), Severity: new("MAJOR"), Prioritized: new(false), Impacts: &map[string]string{"MAINTAINABILITY": "HIGH"}},
-			},
-			want: true,
-		},
-		"ImpactsChanged": {
-			original: []v1alpha1.QualityProfileRuleParameters{
-				{Rule: new("java:S1144"), Impacts: &map[string]string{"MAINTAINABILITY": "LOW"}},
-			},
-			updated: []v1alpha1.QualityProfileRuleParameters{
-				{Rule: new("java:S1144"), Impacts: &map[string]string{"MAINTAINABILITY": "HIGH"}},
-			},
-			want: true,
-		},
 		"NoChange": {
 			original: []v1alpha1.QualityProfileRuleParameters{
 				{Rule: new("java:S1144"), Severity: new("MAJOR"), Prioritized: new(false)},

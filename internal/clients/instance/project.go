@@ -23,6 +23,7 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
+	"k8s.io/utils/ptr"
 
 	"github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
@@ -143,7 +144,7 @@ func IsProjectUpToDate(spec *v1alpha1.ProjectParameters, observation *v1alpha1.P
 			helpers.IsComparablePtrEqualComparable(spec.QualityGateName, observation.QualityGateName) &&
 			AreProjectLinksUpToDate(spec.Links, observation.Links) &&
 			AreProjectBranchesUpToDate(spec.Branches, observation.Branches) &&
-			(spec.DefaultBranch == nil || IsProjectMainBranchUpToDate(observation.Branches, *spec.DefaultBranch)) &&
+			IsProjectMainBranchUpToDate(observation.Branches, ptr.Deref(spec.DefaultBranch, "main")) &&
 			IsNewCodePeriodUpToDate(spec.NewCodePeriod, &observation.NewCodePeriod) &&
 			AreProjectQualityProfilesUpToDate(spec.QualityProfiles, observation.QualityProfiles) &&
 			IsProjectALMBindingUpToDate(spec.AlmBinding, observation.AlmBinding) &&

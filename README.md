@@ -82,7 +82,7 @@ flags also accept a `--no-` prefix.
 | `--sonarqube-response-header-timeout` | `SONARQUBE_RESPONSE_HEADER_TIMEOUT` | `30s` | Maximum wait for SonarQube's response headers. `0` disables it. |
 | `--enable-secret-cache` | `ENABLE_SECRET_CACHE` | `true` | Read Secrets through the informer cache. See [Kubernetes Secret access](#kubernetes-secret-access). |
 | `--enable-observe-cache` | `ENABLE_OBSERVE_CACHE` | `false` | Alpha. Cache SonarQube list responses. See [Observe cache](#observe-cache-alpha). |
-| `--observe-cache-ttl` | `OBSERVE_CACHE_TTL` | `20s` | Lifetime of a cached response. Must be above `0` and below `--creation-grace-period`. |
+| `--observe-cache-ttl` | `OBSERVE_CACHE_TTL` | `20s` | Lifetime of a cached response. Must be above `0` and below `30s`. |
 | `--observe-cache-max-entries` | `OBSERVE_CACHE_MAX_ENTRIES` | `1000` | Maximum cached responses. Must be above `0`. |
 
 ```yaml

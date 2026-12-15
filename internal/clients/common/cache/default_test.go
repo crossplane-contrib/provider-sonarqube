@@ -21,9 +21,6 @@ import (
 	"time"
 )
 
-// gracePeriod is crossplane-runtime's default creation grace period.
-const gracePeriod = 30 * time.Second
-
 // TestOptionsValidate tests the validation of the cache options.
 func TestOptionsValidate(t *testing.T) {
 	t.Parallel()
@@ -32,16 +29,13 @@ func TestOptionsValidate(t *testing.T) {
 		opts    Options
 		wantErr bool
 	}{
-		"DisabledIgnoresValues":   {opts: Options{Enabled: false, TTL: -1, CreationGracePeriod: -1, MaxEntries: -1}},
-		"Defaults":                {opts: Options{Enabled: true, TTL: DefaultTTL, CreationGracePeriod: gracePeriod, MaxEntries: DefaultMaxEntries}},
-		"ZeroTTL":                 {opts: Options{Enabled: true, TTL: 0, CreationGracePeriod: gracePeriod, MaxEntries: 1}, wantErr: true},
-		"NegativeTTL":             {opts: Options{Enabled: true, TTL: -time.Second, CreationGracePeriod: gracePeriod, MaxEntries: 1}, wantErr: true},
-		"TTLAtGracePeriod":        {opts: Options{Enabled: true, TTL: gracePeriod, CreationGracePeriod: gracePeriod, MaxEntries: 1}, wantErr: true},
-		"TTLJustBelowGracePeriod": {opts: Options{Enabled: true, TTL: gracePeriod - time.Millisecond, CreationGracePeriod: gracePeriod, MaxEntries: 1}},
-		"TTLAboveShortGrace":      {opts: Options{Enabled: true, TTL: DefaultTTL, CreationGracePeriod: 5 * time.Second, MaxEntries: 1}, wantErr: true},
-		"ZeroGracePeriod":         {opts: Options{Enabled: true, TTL: time.Second, MaxEntries: 1}, wantErr: true},
-		"LongGracePeriod":         {opts: Options{Enabled: true, TTL: 45 * time.Second, CreationGracePeriod: time.Minute, MaxEntries: 1}},
-		"ZeroMaxEntries":          {opts: Options{Enabled: true, TTL: time.Second, CreationGracePeriod: gracePeriod, MaxEntries: 0}, wantErr: true},
+		"DisabledIgnoresValues": {opts: Options{Enabled: false, TTL: -1, MaxEntries: -1}},
+		"Defaults":              {opts: Options{Enabled: true, TTL: DefaultTTL, MaxEntries: DefaultMaxEntries}},
+		"ZeroTTL":               {opts: Options{Enabled: true, TTL: 0, MaxEntries: 1}, wantErr: true},
+		"NegativeTTL":           {opts: Options{Enabled: true, TTL: -time.Second, MaxEntries: 1}, wantErr: true},
+		"TTLAtGracePeriod":      {opts: Options{Enabled: true, TTL: MaxTTL, MaxEntries: 1}, wantErr: true},
+		"TTLJustBelowMax":       {opts: Options{Enabled: true, TTL: MaxTTL - time.Millisecond, MaxEntries: 1}},
+		"ZeroMaxEntries":        {opts: Options{Enabled: true, TTL: time.Second, MaxEntries: 0}, wantErr: true},
 	}
 
 	for name, tc := range tests {
@@ -72,7 +66,7 @@ func TestConfigure(t *testing.T) {
 		t.Fatal("Default() is enabled before Configure()")
 	}
 
-	if Configure(Options{Enabled: true, TTL: gracePeriod, CreationGracePeriod: gracePeriod, MaxEntries: 1}) == nil {
+	if Configure(Options{Enabled: true, TTL: MaxTTL}) == nil {
 		t.Fatal("Configure() with invalid options succeeded")
 	}
 
@@ -80,7 +74,7 @@ func TestConfigure(t *testing.T) {
 		t.Fatal("Default() is enabled after a failed Configure()")
 	}
 
-	err := Configure(Options{Enabled: true, TTL: time.Second, CreationGracePeriod: gracePeriod, MaxEntries: 1})
+	err := Configure(Options{Enabled: true, TTL: time.Second, MaxEntries: 1})
 	if err != nil {
 		t.Fatalf("Configure() error = %v", err)
 	}
@@ -92,7 +86,7 @@ func TestConfigure(t *testing.T) {
 	// Reconfiguring replaces the store.
 	previous := Default()
 
-	err = Configure(Options{Enabled: true, TTL: time.Second, CreationGracePeriod: gracePeriod, MaxEntries: 1})
+	err = Configure(Options{Enabled: true, TTL: time.Second, MaxEntries: 1})
 	if err != nil {
 		t.Fatalf("second Configure() error = %v", err)
 	}
