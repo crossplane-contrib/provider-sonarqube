@@ -1,6 +1,6 @@
 # The observe cache TTL stays below the creation grace period
 
-**Status:** REFUTED, fixed by the `fix/observe-cache-ttl-grace-period` PR
+**Status:** PROVED. Refuted before [#183](https://github.com/crossplane-contrib/provider-sonarqube/pull/183), which fixed it.
 **Code:** `cmd/provider/main.go:118-130`, `internal/clients/common/cache/default.go:26-62`,
 contract rule 4 in `internal/clients/common/cache/doc.go`
 
@@ -52,5 +52,4 @@ period actually configured. With the fix:
 `proof_test.go` builds the provider binary and runs it with no reachable
 cluster, so it stops right after flag validation. It asserts that every
 `(ttl, grace)` pair with `ttl ≥ grace` is rejected and every pair with
-`ttl < grace` is accepted. On `main` it fails with the counterexamples above.
-With the fix it passes.
+`ttl < grace` is accepted. It failed with the counterexamples above before the fix and passes now.

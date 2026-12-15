@@ -10,5 +10,5 @@ rules of each kind, are in [cases/README.md](cases/README.md).
 | [fills-only-unset](fills-only-unset/) | PROVED |
 | [idempotence](idempotence/) | PROVED |
 | [preserves-up-to-date](preserves-up-to-date/) | PROVED |
-| [detection-completeness](detection-completeness/) | REFUTED for User and QualityProfile |
-| [observation-untouched](observation-untouched/) | REFUTED for Group and PermissionsTemplate |
+| [detection-completeness](detection-completeness/) | PROVED (fixed for User and QualityProfile) |
+| [observation-untouched](observation-untouched/) | PROVED (fixed for Group and PermissionsTemplate) |

@@ -1,6 +1,6 @@
 # A Project without defaultBranch converges whatever its main branch is called
 
-**Status:** REFUTED, fixed by the `fix/project-unset-default-branch` PR
+**Status:** PROVED. Refuted before [#188](https://github.com/crossplane-contrib/provider-sonarqube/pull/188), which fixed it.
 **Code:** `internal/clients/instance/project.go:147` (`IsProjectUpToDate`),
 `internal/controller/instance/project/update.go:157` (`updateDefaultBranch`)
 
@@ -64,4 +64,4 @@ sends `SetMain(b)`. ∎
 ## Check
 
 `proof_test.go` checks the counterexample, and (1) on 20,000 random
-observations. On `main` both fail. With the fix both pass.
+observations. Both failed before the fix and pass now.

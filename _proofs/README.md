@@ -29,9 +29,9 @@ go test ./_proofs/cache/store-generation  # one check
 
 `./...` patterns skip directories starting with `_`, so `make test` and the
 linters ignore `_proofs`, and `run.sh` lists the packages explicitly. A check
-of a REFUTED invariant fails on the code that has the defect and passes once
-the fix is in. Each fix branch carries its fix, a regression test, and the
-proof directories it needs.
+of an invariant that was refuted passes now that its fix is merged. The
+"fix PR" column links the fix, and each invariant's README keeps the
+counterexample it removed.
 
 ## What counts as a proof
 
@@ -55,21 +55,21 @@ source itself (`go/ast`). It reaches unexported functions through
 | reconciler | [poll-jitter-bounds](reconciler/poll-jitter-bounds/) | PROVED |  |
 | reconciler | [spec-external-name-initializer](reconciler/spec-external-name-initializer/) | PROVED (inspection) |  |
 | cache | [key-injectivity](cache/key-injectivity/) | PROVED |  |
-| cache | [scope-injectivity](cache/scope-injectivity/) | **REFUTED** | [#182](https://github.com/crossplane-contrib/provider-sonarqube/pull/182) |
+| cache | [scope-injectivity](cache/scope-injectivity/) | PROVED (fixed) | [#182](https://github.com/crossplane-contrib/provider-sonarqube/pull/182) |
 | cache | [store-generation](cache/store-generation/) | PROVED |  |
 | cache | [fetch-freshness](cache/fetch-freshness/) | PROVED |  |
 | cache | [write-invalidation](cache/write-invalidation/) | PROVED (assumption A1) |  |
-| cache | [ttl-below-creation-grace-period](cache/ttl-below-creation-grace-period/) | **REFUTED** | [#183](https://github.com/crossplane-contrib/provider-sonarqube/pull/183) |
-| pagination | [walk-pages-termination](pagination/walk-pages-termination/) | **REFUTED** | [#184](https://github.com/crossplane-contrib/provider-sonarqube/pull/184) |
+| cache | [ttl-below-creation-grace-period](cache/ttl-below-creation-grace-period/) | PROVED (fixed) | [#183](https://github.com/crossplane-contrib/provider-sonarqube/pull/183) |
+| pagination | [walk-pages-termination](pagination/walk-pages-termination/) | PROVED (fixed) | [#184](https://github.com/crossplane-contrib/provider-sonarqube/pull/184) |
 | pagination | [fetch-all-pages-completeness](pagination/fetch-all-pages-completeness/) | PROVED |  |
 | pagination | [quality-profile-rules-termination](pagination/quality-profile-rules-termination/) | PROVED (SDK contract) |  |
 | late-initialization | [fills-only-unset](late-initialization/fills-only-unset/) | PROVED |  |
 | late-initialization | [idempotence](late-initialization/idempotence/) | PROVED |  |
 | late-initialization | [preserves-up-to-date](late-initialization/preserves-up-to-date/) | PROVED |  |
-| late-initialization | [detection-completeness](late-initialization/detection-completeness/) | **REFUTED** (User, QualityProfile) | [#185](https://github.com/crossplane-contrib/provider-sonarqube/pull/185), [#186](https://github.com/crossplane-contrib/provider-sonarqube/pull/186) |
-| late-initialization | [observation-untouched](late-initialization/observation-untouched/) | **REFUTED** (Group, PermissionsTemplate) | [#187](https://github.com/crossplane-contrib/provider-sonarqube/pull/187) |
-| up-to-date | [project-default-branch](up-to-date/project-default-branch/) | **REFUTED** | [#188](https://github.com/crossplane-contrib/provider-sonarqube/pull/188) |
-| client-config | [provider-config-resolution](client-config/provider-config-resolution/) | **REFUTED** (1), PROVED (2) | [#189](https://github.com/crossplane-contrib/provider-sonarqube/pull/189) |
+| late-initialization | [detection-completeness](late-initialization/detection-completeness/) | PROVED (fixed for User, QualityProfile) | [#185](https://github.com/crossplane-contrib/provider-sonarqube/pull/185), [#186](https://github.com/crossplane-contrib/provider-sonarqube/pull/186) |
+| late-initialization | [observation-untouched](late-initialization/observation-untouched/) | PROVED (fixed for Group, PermissionsTemplate) | [#187](https://github.com/crossplane-contrib/provider-sonarqube/pull/187) |
+| up-to-date | [project-default-branch](up-to-date/project-default-branch/) | PROVED (fixed) | [#188](https://github.com/crossplane-contrib/provider-sonarqube/pull/188) |
+| client-config | [provider-config-resolution](client-config/provider-config-resolution/) | PROVED ((1) fixed) | [#189](https://github.com/crossplane-contrib/provider-sonarqube/pull/189) |
 
 ## Candidates not yet formalized
 

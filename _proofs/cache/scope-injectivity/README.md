@@ -1,6 +1,6 @@
 # Distinct connections get distinct cache scopes
 
-**Status:** REFUTED, fixed by the `fix/cache-scope-collision` PR
+**Status:** PROVED. Refuted before [#182](https://github.com/crossplane-contrib/provider-sonarqube/pull/182), which fixed it.
 **Code:** `internal/clients/common/cache/key.go:53` (`ScopeFromConfig`)
 
 ## Statement
@@ -43,5 +43,4 @@ them needs no migration.
 
 `proof_test.go` checks the counterexample above, then compares the scopes of
 random config pairs with field values drawn from `{"", "a", "b", "\x00",
-"a\x00b"}`. On `main` it fails with the counterexample. With the fix it
-passes.
+"a\x00b"}`. It failed with the counterexample before the fix and passes now.

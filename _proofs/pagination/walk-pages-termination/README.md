@@ -1,6 +1,6 @@
 # Paginated reads terminate for any page size a server reports
 
-**Status:** REFUTED, fixed by the `fix/pagination-termination` PR
+**Status:** PROVED. Refuted before [#184](https://github.com/crossplane-contrib/provider-sonarqube/pull/184), which fixed it.
 **Code:** `internal/clients/common/pagination.go:111` (`walkPages`), used by
 `FetchAllPages` and `FindInPages`
 
@@ -49,5 +49,4 @@ vary between responses, every page `p ≥ max(1, T_p)` is the last one, since
 `proof_test.go` runs `FetchAllPages` against a server reporting each
 combination of `Total` and `PageSize` from small, boundary and overflowing
 values, and counts the fetches against the `max(1, ⌈T/s⌉)` bound. A budget of
-10,000 calls stands in for the reconcile timeout. On `main` it fails for the
-two counterexamples. With the fix it passes.
+10,000 calls stands in for the reconcile timeout. It failed for the two counterexamples before the fix and passes now.

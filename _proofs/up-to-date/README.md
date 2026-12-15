@@ -2,4 +2,4 @@
 
 | invariant | status |
 |---|---|
-| [project-default-branch](project-default-branch/) | **REFUTED** |
+| [project-default-branch](project-default-branch/) | PROVED (fixed) |

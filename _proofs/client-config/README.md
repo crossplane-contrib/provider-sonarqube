@@ -2,4 +2,4 @@
 
 | invariant | status |
 |---|---|
-| [provider-config-resolution](provider-config-resolution/) | **REFUTED** (1), PROVED (2) |
+| [provider-config-resolution](provider-config-resolution/) | PROVED ((1) fixed) |
