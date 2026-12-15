@@ -18,6 +18,7 @@ package instance
 
 import (
 	"context"
+	"maps"
 	"net/http"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
@@ -469,9 +470,23 @@ func WereQualityProfileRulesLateInitialized(original, updated []v1alpha1.Quality
 		if !helpers.IsComparablePtrEqualComparablePtr(orig.Prioritized, updated[idx].Prioritized) {
 			return true
 		}
+
+		if !areQualityProfileRuleImpactsEqual(orig.Impacts, updated[idx].Impacts) {
+			return true
+		}
 	}
 
 	return false
+}
+
+// areQualityProfileRuleImpactsEqual reports whether two rule impacts are
+// both unset, or both set to the same map.
+func areQualityProfileRuleImpactsEqual(first, second *map[string]string) bool {
+	if first == nil || second == nil {
+		return first == second
+	}
+
+	return maps.Equal(*first, *second)
 }
 
 // GenerateQualityProfilesSearchProjectOptions generates the options for
