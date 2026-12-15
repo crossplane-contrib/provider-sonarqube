@@ -18,9 +18,9 @@ package cache
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"net/url"
-	"strings"
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
@@ -48,8 +48,9 @@ func (k Key) String() string {
 
 // ScopeFromConfig returns an opaque identifier of the SonarQube connection
 // described by config: a SHA-256 digest of its base URL, auth type and
-// credentials. Two configs that differ in any of those fields get different
-// scopes. The raw secrets are never retained.
+// credentials, each prefixed with its length. Two configs that differ in any
+// of those fields get different scopes, whatever bytes the fields contain.
+// The raw secrets are never retained.
 func ScopeFromConfig(config common.Config) string {
 	var username, password string
 	if config.BasicAuth != nil {
@@ -57,15 +58,14 @@ func ScopeFromConfig(config common.Config) string {
 		password = config.BasicAuth.Password
 	}
 
-	sum := sha256.Sum256([]byte(strings.Join([]string{
-		config.BaseURL,
-		string(config.AuthType),
-		config.Token,
-		username,
-		password,
-	}, keySeparator)))
+	digest := sha256.New()
 
-	return hex.EncodeToString(sum[:])
+	for _, field := range []string{config.BaseURL, string(config.AuthType), config.Token, username, password} {
+		digest.Write(binary.AppendUvarint(nil, uint64(len(field))))
+		digest.Write([]byte(field))
+	}
+
+	return hex.EncodeToString(digest.Sum(nil))
 }
 
 // EncodeParams returns the canonical encoding of the given query
