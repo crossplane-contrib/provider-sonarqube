@@ -1,6 +1,6 @@
 # Provider configs resolve to usable, namespace-confined connections
 
-**Status:** (1) REFUTED, fixed by the `fix/provider-config-base-url` PR. (2) PROVED.
+**Status:** PROVED. (1) was refuted before [#189](https://github.com/crossplane-contrib/provider-sonarqube/pull/189), which fixed it.
 **Code:** `internal/clients/common/sonar.go:228-383` (`UseProviderConfig`,
 `buildConfigFromSpec`, `determineAuthType`), `sonar.go:165` (`newClient`),
 `internal/clients/common/kubernetes.go:88` (`GetTokenValueFromSecretInNamespace`)
@@ -69,5 +69,5 @@ Each spec is resolved both as a `ProviderConfig` and a
 every Secret read. It checks (1) on every accepted config and (2) on every
 read. The random specs rarely yield a valid basic-auth config, so
 `TestBasicAuthNamespaces` enumerates all username/password namespace
-combinations. On `main`, `TestCounterexample` and `TestProof` fail on (1).
-With the fix all pass.
+combinations. Before the fix, `TestCounterexample` and `TestProof` failed on (1). All
+pass now.

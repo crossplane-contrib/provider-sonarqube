@@ -1,7 +1,8 @@
 # Late initialization neither changes the observation nor aliases it
 
-**Status:** REFUTED for Group and PermissionsTemplate, fixed by the
-`fix/late-init-slice-aliasing` PR. PROVED for the 23 other kinds.
+**Status:** PROVED. Group and PermissionsTemplate were refuted before
+[#187](https://github.com/crossplane-contrib/provider-sonarqube/pull/187),
+which fixed them.
 **Code:** `internal/clients/iam/group.go:61` (`LateInitializeGroup`),
 `internal/clients/iam/permissions_template.go:68` (`LateInitializePermissionsTemplate`)
 
@@ -74,6 +75,5 @@ nil slice stays nil, and an empty slice gets no backing array to share.
 
 `proof_test.go` checks (1) with a deep copy and (2) by walking both values
 for backing-array pointers (`proofkit.SharedMemory`), on 20,000 random pairs
-per kind. On `main`, `TestProof/Group` and `TestProof/PermissionsTemplate`
-fail, and so does `TestDecodeThroughAlias`. The fix branch makes all three
-pass.
+per kind. Before the fix, `TestProof/Group`, `TestProof/PermissionsTemplate` and
+`TestDecodeThroughAlias` failed. All three pass now.

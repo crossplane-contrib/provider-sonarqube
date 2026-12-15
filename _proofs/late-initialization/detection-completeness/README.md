@@ -1,8 +1,9 @@
 # Observe reports every change late initialization makes
 
-**Status:** REFUTED for User and QualityProfile, each fixed by its own PR
-(`fix/user-scm-accounts-late-init`, `fix/quality-profile-impacts-late-init`).
-PROVED for the 23 other kinds.
+**Status:** PROVED. User and QualityProfile were refuted before
+[#185](https://github.com/crossplane-contrib/provider-sonarqube/pull/185) and
+[#186](https://github.com/crossplane-contrib/provider-sonarqube/pull/186),
+which fixed them.
 **Code:** the `ResourceLateInitialized` expression of each controller's `Observe`
 
 ## Statement
@@ -68,6 +69,6 @@ argument above for these two kinds.
 ## Check
 
 `proof_test.go` runs every kind on 20,000 random pairs, and compares
-`NormalizeEmpty(before)` with `NormalizeEmpty(after)` against `Detect`. On
-`main`, `TestProof/User` and `TestProof/QualityProfile` fail with the
-counterexamples. Each fix branch makes its subtest pass.
+`NormalizeEmpty(before)` with `NormalizeEmpty(after)` against `Detect`. Before
+the fixes, `TestProof/User` and `TestProof/QualityProfile` failed with the
+counterexamples. Both pass now.
