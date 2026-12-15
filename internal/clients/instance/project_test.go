@@ -398,6 +398,31 @@ func TestIsProjectUpToDate(t *testing.T) {
 			},
 			want: true,
 		},
+		"UnsetDefaultBranchIgnoresMainBranchName": {
+			spec: &v1alpha1.ProjectParameters{
+				Name: "proj",
+				Key:  "key",
+			},
+			observation: &v1alpha1.ProjectObservation{
+				Name:     "proj",
+				Key:      "key",
+				Branches: map[string]v1alpha1.ProjectBranchObservation{"master": {Name: "master", IsMain: true}},
+			},
+			want: true,
+		},
+		"DefaultBranchMismatch": {
+			spec: &v1alpha1.ProjectParameters{
+				Name:          "proj",
+				Key:           "key",
+				DefaultBranch: new("main"),
+			},
+			observation: &v1alpha1.ProjectObservation{
+				Name:     "proj",
+				Key:      "key",
+				Branches: map[string]v1alpha1.ProjectBranchObservation{"master": {Name: "master", IsMain: true}},
+			},
+			want: false,
+		},
 		"KeyMismatch": {
 			spec: &v1alpha1.ProjectParameters{
 				Name: "proj",
