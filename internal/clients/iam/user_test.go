@@ -157,6 +157,11 @@ func TestIsUserLateInitialized(t *testing.T) {
 			current: &v1alpha1.UserParameters{Login: "alice", Name: "Alice", ScmAccounts: &[]string{"gitlab:alice"}},
 			want:    true,
 		},
+		"only scm accounts filled": {
+			former:  &v1alpha1.UserParameters{Login: "alice", Name: "Alice", Email: &email, Local: &local},
+			current: &v1alpha1.UserParameters{Login: "alice", Name: "Alice", Email: new(email), Local: new(local), ScmAccounts: &[]string{"github:alice"}},
+			want:    true,
+		},
 	}
 
 	for name, tc := range cases {
