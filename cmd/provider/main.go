@@ -86,7 +86,7 @@ func main() {
 		responseHeaderTimeout = app.Flag("sonarqube-response-header-timeout", "How long to wait for SonarQube's response headers once a request is written. Must not be negative, 0 disables the timeout.").Default(common.DefaultResponseHeaderTimeout.String()).Envar("SONARQUBE_RESPONSE_HEADER_TIMEOUT").Duration()
 
 		enableObserveCache     = app.Flag("enable-observe-cache", "Enable the alpha cache of SonarQube list responses read during Observe.").Default("false").Envar("ENABLE_OBSERVE_CACHE").Bool()
-		observeCacheTTL        = app.Flag("observe-cache-ttl", "Lifetime of an observe cache entry. Must be greater than 0 and lower than 30s.").Default(observecache.DefaultTTL.String()).Envar("OBSERVE_CACHE_TTL").Duration()
+		observeCacheTTL        = app.Flag("observe-cache-ttl", "Lifetime of an observe cache entry. Must be greater than 0 and lower than --creation-grace-period.").Default(observecache.DefaultTTL.String()).Envar("OBSERVE_CACHE_TTL").Duration()
 		observeCacheMaxEntries = app.Flag("observe-cache-max-entries", "Maximum number of observe cache entries. Must be greater than 0.").Default(strconv.Itoa(observecache.DefaultMaxEntries)).Envar("OBSERVE_CACHE_MAX_ENTRIES").Int()
 	)
 	kingpin.MustParse(app.Parse(os.Args[1:]))
@@ -122,9 +122,10 @@ func main() {
 		}
 
 		kingpin.FatalIfError(observecache.Configure(observecache.Options{
-			Enabled:    true,
-			TTL:        *observeCacheTTL,
-			MaxEntries: *observeCacheMaxEntries,
+			Enabled:             true,
+			TTL:                 *observeCacheTTL,
+			CreationGracePeriod: *creationGracePeriod,
+			MaxEntries:          *observeCacheMaxEntries,
 		}), "Invalid observe cache configuration")
 		log.Info("Alpha feature enabled", "flag", "observe-cache", "ttl", *observeCacheTTL, "maxEntries", *observeCacheMaxEntries, "goMemLimit", memLimit)
 	}
