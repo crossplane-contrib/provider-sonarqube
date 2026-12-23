@@ -38,18 +38,10 @@ var _ integration.FixSuggestionsClient = &MockFixSuggestionsClient{}
 
 // GetEnablement implements FixSuggestionsClient.GetEnablement.
 func (m *MockFixSuggestionsClient) GetEnablement(_ context.Context) (*sonar.FixSuggestionsFeatureEnablement, *http.Response, error) {
-	if m.GetEnablementFn != nil {
-		return m.GetEnablementFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.GetEnablementFn)
 }
 
 // SetEnablement implements FixSuggestionsClient.SetEnablement.
 func (m *MockFixSuggestionsClient) SetEnablement(_ context.Context, opt *sonar.FixSuggestionsSetEnablementOptions) (*http.Response, error) {
-	if m.SetEnablementFn != nil {
-		return m.SetEnablementFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetEnablementFn, opt)
 }

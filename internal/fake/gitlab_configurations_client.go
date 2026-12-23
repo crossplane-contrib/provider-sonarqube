@@ -42,49 +42,29 @@ var _ integration.GitLabConfigurationsClient = &MockGitLabConfigurationsClient{}
 // SearchGitlabConfigurations implements
 // GitLabConfigurationsClient.SearchGitlabConfigurations.
 func (m *MockGitLabConfigurationsClient) SearchGitlabConfigurations(_ context.Context) (*sonar.DopTranslationGitlabConfigurationsSearch, *http.Response, error) {
-	if m.SearchGitlabConfigurationsFn != nil {
-		return m.SearchGitlabConfigurationsFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.SearchGitlabConfigurationsFn)
 }
 
 // CreateGitlabConfiguration implements
 // GitLabConfigurationsClient.CreateGitlabConfiguration.
 func (m *MockGitLabConfigurationsClient) CreateGitlabConfiguration(_ context.Context, opt *sonar.DopTranslationGitlabConfigurationCreateOptions) (*sonar.DopTranslationGitlabConfiguration, *http.Response, error) {
-	if m.CreateGitlabConfigurationFn != nil {
-		return m.CreateGitlabConfigurationFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateGitlabConfigurationFn, opt)
 }
 
 // GetGitlabConfiguration implements
 // GitLabConfigurationsClient.GetGitlabConfiguration.
 func (m *MockGitLabConfigurationsClient) GetGitlabConfiguration(_ context.Context, id string) (*sonar.DopTranslationGitlabConfiguration, *http.Response, error) {
-	if m.GetGitlabConfigurationFn != nil {
-		return m.GetGitlabConfigurationFn(id)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetGitlabConfigurationFn, id)
 }
 
 // UpdateGitlabConfiguration implements
 // GitLabConfigurationsClient.UpdateGitlabConfiguration.
 func (m *MockGitLabConfigurationsClient) UpdateGitlabConfiguration(_ context.Context, id string, opt *sonar.DopTranslationGitlabConfigurationUpdateOptions) (*sonar.DopTranslationGitlabConfiguration, *http.Response, error) {
-	if m.UpdateGitlabConfigurationFn != nil {
-		return m.UpdateGitlabConfigurationFn(id, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateGitlabConfigurationFn, id, opt)
 }
 
 // DeleteGitlabConfiguration implements
 // GitLabConfigurationsClient.DeleteGitlabConfiguration.
 func (m *MockGitLabConfigurationsClient) DeleteGitlabConfiguration(_ context.Context, id string) (*http.Response, error) {
-	if m.DeleteGitlabConfigurationFn != nil {
-		return m.DeleteGitlabConfigurationFn(id)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteGitlabConfigurationFn, id)
 }

@@ -41,11 +41,7 @@ type MockPermissionsClient struct {
 
 // AddGroup calls the mock AddGroupFn if set, otherwise returns an error.
 func (m *MockPermissionsClient) AddGroup(_ context.Context, opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
-	if m.AddGroupFn != nil {
-		return m.AddGroupFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddGroupFn, opt)
 }
 
 // Groups calls the mock GroupsFn if set, otherwise returns an empty result.
@@ -60,20 +56,12 @@ func (m *MockPermissionsClient) Groups(_ context.Context, opt *sonar.Permissions
 
 // RemoveGroup calls the mock RemoveGroupFn if set, otherwise returns an error.
 func (m *MockPermissionsClient) RemoveGroup(_ context.Context, opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
-	if m.RemoveGroupFn != nil {
-		return m.RemoveGroupFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveGroupFn, opt)
 }
 
 // AddUser calls the mock AddUserFn if set, otherwise returns an error.
 func (m *MockPermissionsClient) AddUser(_ context.Context, opt *sonar.PermissionsAddUserOptions) (*http.Response, error) {
-	if m.AddUserFn != nil {
-		return m.AddUserFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddUserFn, opt)
 }
 
 // Users calls the mock UsersFn if set, otherwise returns an empty result.
@@ -88,11 +76,7 @@ func (m *MockPermissionsClient) Users(_ context.Context, opt *sonar.PermissionsU
 
 // RemoveUser calls the mock RemoveUserFn if set, otherwise returns an error.
 func (m *MockPermissionsClient) RemoveUser(_ context.Context, opt *sonar.PermissionsRemoveUserOptions) (*http.Response, error) {
-	if m.RemoveUserFn != nil {
-		return m.RemoveUserFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveUserFn, opt)
 }
 
 // Ensure MockPermissionsClient implements the PermissionsClient interface.

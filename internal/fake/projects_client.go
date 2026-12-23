@@ -40,54 +40,30 @@ var _ instance.ProjectsClient = &MockProjectsClient{}
 
 // Create implements ProjectsClient.Create.
 func (m *MockProjectsClient) Create(_ context.Context, opt *sonar.ProjectsCreateOptions) (*sonar.ProjectsCreate, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // Delete implements ProjectsClient.Delete.
 func (m *MockProjectsClient) Delete(_ context.Context, opt *sonar.ProjectsDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // Search implements ProjectsClient.Search.
 func (m *MockProjectsClient) Search(_ context.Context, opt *sonar.ProjectsSearchOptions) (*sonar.ProjectsSearch, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchFn, opt)
 }
 
 // UpdateVisibility implements ProjectsClient.UpdateVisibility.
 func (m *MockProjectsClient) UpdateVisibility(_ context.Context, opt *sonar.ProjectsUpdateVisibilityOptions) (*http.Response, error) {
-	if m.UpdateVisibilityFn != nil {
-		return m.UpdateVisibilityFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateVisibilityFn, opt)
 }
 
 // GetContainsAiCode implements ProjectsClient.GetContainsAiCode.
 func (m *MockProjectsClient) GetContainsAiCode(_ context.Context, opt *sonar.ProjectsProjectOptions) (*sonar.ProjectsContainsAiCode, *http.Response, error) {
-	if m.GetContainsAiCodeFn != nil {
-		return m.GetContainsAiCodeFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetContainsAiCodeFn, opt)
 }
 
 // SetContainsAiCode implements ProjectsClient.SetContainsAiCode.
 func (m *MockProjectsClient) SetContainsAiCode(_ context.Context, opt *sonar.ProjectsSetContainsAiCodeOptions) (*http.Response, error) {
-	if m.SetContainsAiCodeFn != nil {
-		return m.SetContainsAiCodeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetContainsAiCodeFn, opt)
 }

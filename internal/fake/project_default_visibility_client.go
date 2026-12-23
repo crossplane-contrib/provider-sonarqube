@@ -38,9 +38,5 @@ var _ instance.DefaultProjectVisibilityClient = &MockDefaultProjectVisibilityCli
 // UpdateDefaultVisibility implements
 // DefaultProjectVisibilityClient.UpdateDefaultVisibility.
 func (m *MockDefaultProjectVisibilityClient) UpdateDefaultVisibility(_ context.Context, opt *sonar.ProjectsUpdateDefaultVisibilityOptions) (*http.Response, error) {
-	if m.UpdateDefaultVisibilityFn != nil {
-		return m.UpdateDefaultVisibilityFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateDefaultVisibilityFn, opt)
 }

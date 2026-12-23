@@ -40,39 +40,23 @@ var _ integration.SlackIntegrationsClient = &MockSlackIntegrationsClient{}
 // ListIntegrationConfigurations implements
 // SlackIntegrationsClient.ListIntegrationConfigurations.
 func (m *MockSlackIntegrationsClient) ListIntegrationConfigurations(_ context.Context, opt *sonar.IntegrationsListIntegrationConfigurationsOptions) (*sonar.IntegrationsIntegrationConfigurationSearch, *http.Response, error) {
-	if m.ListIntegrationConfigurationsFn != nil {
-		return m.ListIntegrationConfigurationsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ListIntegrationConfigurationsFn, opt)
 }
 
 // CreateIntegrationConfiguration implements
 // SlackIntegrationsClient.CreateIntegrationConfiguration.
 func (m *MockSlackIntegrationsClient) CreateIntegrationConfiguration(_ context.Context, opt *sonar.IntegrationsIntegrationConfigurationCreateOptions) (*sonar.IntegrationsIntegrationConfiguration, *http.Response, error) {
-	if m.CreateIntegrationConfigurationFn != nil {
-		return m.CreateIntegrationConfigurationFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateIntegrationConfigurationFn, opt)
 }
 
 // UpdateIntegrationConfiguration implements
 // SlackIntegrationsClient.UpdateIntegrationConfiguration.
 func (m *MockSlackIntegrationsClient) UpdateIntegrationConfiguration(_ context.Context, configurationID string, opt *sonar.IntegrationsIntegrationConfigurationPatchOptions) (*sonar.IntegrationsIntegrationConfiguration, *http.Response, error) {
-	if m.UpdateIntegrationConfigurationFn != nil {
-		return m.UpdateIntegrationConfigurationFn(configurationID, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateIntegrationConfigurationFn, configurationID, opt)
 }
 
 // DeleteIntegrationConfiguration implements
 // SlackIntegrationsClient.DeleteIntegrationConfiguration.
 func (m *MockSlackIntegrationsClient) DeleteIntegrationConfiguration(_ context.Context, configurationID string) (*http.Response, error) {
-	if m.DeleteIntegrationConfigurationFn != nil {
-		return m.DeleteIntegrationConfigurationFn(configurationID)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteIntegrationConfigurationFn, configurationID)
 }

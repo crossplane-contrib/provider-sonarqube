@@ -54,171 +54,95 @@ var _ integration.ALMSettingsClient = &MockALMSettingsClient{}
 
 // Delete implements ALMSettingsClient.Delete.
 func (m *MockALMSettingsClient) Delete(_ context.Context, opt *sonar.AlmSettingsDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // DeleteBinding implements ALMSettingsClient.DeleteBinding.
 func (m *MockALMSettingsClient) DeleteBinding(_ context.Context, opt *sonar.AlmSettingsDeleteBindingOptions) (*http.Response, error) {
-	if m.DeleteBindingFn != nil {
-		return m.DeleteBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteBindingFn, opt)
 }
 
 // GetBinding implements ALMSettingsClient.GetBinding.
 func (m *MockALMSettingsClient) GetBinding(_ context.Context, opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
-	if m.GetBindingFn != nil {
-		return m.GetBindingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetBindingFn, opt)
 }
 
 // ListDefinitions implements ALMSettingsClient.ListDefinitions.
 func (m *MockALMSettingsClient) ListDefinitions(_ context.Context) (*sonar.AlmSettingsListDefinitions, *http.Response, error) {
-	if m.ListDefinitionsFn != nil {
-		return m.ListDefinitionsFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.ListDefinitionsFn)
 }
 
 // SetAzureBinding implements ALMSettingsClient.SetAzureBinding.
 func (m *MockALMSettingsClient) SetAzureBinding(_ context.Context, opt *sonar.AlmSettingsSetAzureBindingOptions) (*http.Response, error) {
-	if m.SetAzureBindingFn != nil {
-		return m.SetAzureBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetAzureBindingFn, opt)
 }
 
 // SetBitbucketBinding implements ALMSettingsClient.SetBitbucketBinding.
 func (m *MockALMSettingsClient) SetBitbucketBinding(_ context.Context, opt *sonar.AlmSettingsSetBitbucketBindingOptions) (*http.Response, error) {
-	if m.SetBitbucketBindingFn != nil {
-		return m.SetBitbucketBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetBitbucketBindingFn, opt)
 }
 
 // SetBitbucketCloudBinding implements ALMSettingsClient.
 func (m *MockALMSettingsClient) SetBitbucketCloudBinding(_ context.Context, opt *sonar.AlmSettingsSetBitbucketCloudBindingOptions) (*http.Response, error) {
-	if m.SetBitbucketCloudBindingFn != nil {
-		return m.SetBitbucketCloudBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetBitbucketCloudBindingFn, opt)
 }
 
 // SetGithubBinding implements ALMSettingsClient.SetGithubBinding.
 func (m *MockALMSettingsClient) SetGithubBinding(_ context.Context, opt *sonar.AlmSettingsSetGithubBindingOptions) (*http.Response, error) {
-	if m.SetGithubBindingFn != nil {
-		return m.SetGithubBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetGithubBindingFn, opt)
 }
 
 // SetGitlabBinding implements ALMSettingsClient.SetGitlabBinding.
 func (m *MockALMSettingsClient) SetGitlabBinding(_ context.Context, opt *sonar.AlmSettingsSetGitlabBindingOptions) (*http.Response, error) {
-	if m.SetGitlabBindingFn != nil {
-		return m.SetGitlabBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetGitlabBindingFn, opt)
 }
 
 // CreateAzure implements ALMSettingsClient.CreateAzure.
 func (m *MockALMSettingsClient) CreateAzure(_ context.Context, opt *sonar.AlmSettingsCreateAzureOptions) (*http.Response, error) {
-	if m.CreateAzureFn != nil {
-		return m.CreateAzureFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateAzureFn, opt)
 }
 
 // UpdateAzure implements ALMSettingsClient.UpdateAzure.
 func (m *MockALMSettingsClient) UpdateAzure(_ context.Context, opt *sonar.AlmSettingsUpdateAzureOptions) (*http.Response, error) {
-	if m.UpdateAzureFn != nil {
-		return m.UpdateAzureFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateAzureFn, opt)
 }
 
 // CreateBitbucket implements ALMSettingsClient.CreateBitbucket.
 func (m *MockALMSettingsClient) CreateBitbucket(_ context.Context, opt *sonar.AlmSettingsCreateBitbucketOptions) (*http.Response, error) {
-	if m.CreateBitbucketFn != nil {
-		return m.CreateBitbucketFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateBitbucketFn, opt)
 }
 
 // UpdateBitbucket implements ALMSettingsClient.UpdateBitbucket.
 func (m *MockALMSettingsClient) UpdateBitbucket(_ context.Context, opt *sonar.AlmSettingsUpdateBitbucketOptions) (*http.Response, error) {
-	if m.UpdateBitbucketFn != nil {
-		return m.UpdateBitbucketFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateBitbucketFn, opt)
 }
 
 // CreateBitbucketCloud implements ALMSettingsClient.CreateBitbucketCloud.
 func (m *MockALMSettingsClient) CreateBitbucketCloud(_ context.Context, opt *sonar.AlmSettingsCreateBitbucketCloudOptions) (*http.Response, error) {
-	if m.CreateBitbucketCloudFn != nil {
-		return m.CreateBitbucketCloudFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateBitbucketCloudFn, opt)
 }
 
 // UpdateBitbucketCloud implements ALMSettingsClient.UpdateBitbucketCloud.
 func (m *MockALMSettingsClient) UpdateBitbucketCloud(_ context.Context, opt *sonar.AlmSettingsUpdateBitbucketCloudOptions) (*http.Response, error) {
-	if m.UpdateBitbucketCloudFn != nil {
-		return m.UpdateBitbucketCloudFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateBitbucketCloudFn, opt)
 }
 
 // CreateGithub implements ALMSettingsClient.CreateGithub.
 func (m *MockALMSettingsClient) CreateGithub(_ context.Context, opt *sonar.AlmSettingsCreateGithubOptions) (*http.Response, error) {
-	if m.CreateGithubFn != nil {
-		return m.CreateGithubFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateGithubFn, opt)
 }
 
 // UpdateGithub implements ALMSettingsClient.UpdateGithub.
 func (m *MockALMSettingsClient) UpdateGithub(_ context.Context, opt *sonar.AlmSettingsUpdateGithubOptions) (*http.Response, error) {
-	if m.UpdateGithubFn != nil {
-		return m.UpdateGithubFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateGithubFn, opt)
 }
 
 // CreateGitlab implements ALMSettingsClient.CreateGitlab.
 func (m *MockALMSettingsClient) CreateGitlab(_ context.Context, opt *sonar.AlmSettingsCreateGitlabOptions) (*http.Response, error) {
-	if m.CreateGitlabFn != nil {
-		return m.CreateGitlabFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateGitlabFn, opt)
 }
 
 // UpdateGitlab implements ALMSettingsClient.UpdateGitlab.
 func (m *MockALMSettingsClient) UpdateGitlab(_ context.Context, opt *sonar.AlmSettingsUpdateGitlabOptions) (*http.Response, error) {
-	if m.UpdateGitlabFn != nil {
-		return m.UpdateGitlabFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateGitlabFn, opt)
 }

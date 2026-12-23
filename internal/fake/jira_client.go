@@ -40,54 +40,30 @@ var _ integration.JiraClient = &MockJiraClient{}
 
 // GetOrganizationBinding implements JiraClient.GetOrganizationBinding.
 func (m *MockJiraClient) GetOrganizationBinding(_ context.Context, opt *sonar.JiraOrganizationBindingOptions) (*sonar.JiraOrganizationBinding, *http.Response, error) {
-	if m.GetOrganizationBindingFn != nil {
-		return m.GetOrganizationBindingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetOrganizationBindingFn, opt)
 }
 
 // UpdateOrganizationBinding implements JiraClient.UpdateOrganizationBinding.
 func (m *MockJiraClient) UpdateOrganizationBinding(_ context.Context, body sonar.JiraOrganizationBinding) (*sonar.JiraOrganizationBinding, *http.Response, error) {
-	if m.UpdateOrganizationBindingFn != nil {
-		return m.UpdateOrganizationBindingFn(body)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.UpdateOrganizationBindingFn, body)
 }
 
 // DeleteOrganizationBinding implements JiraClient.DeleteOrganizationBinding.
 func (m *MockJiraClient) DeleteOrganizationBinding(_ context.Context, opt *sonar.JiraOrganizationBindingOptions) (*http.Response, error) {
-	if m.DeleteOrganizationBindingFn != nil {
-		return m.DeleteOrganizationBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteOrganizationBindingFn, opt)
 }
 
 // GetProjectBinding implements JiraClient.GetProjectBinding.
 func (m *MockJiraClient) GetProjectBinding(_ context.Context, opt *sonar.JiraProjectBindingOptions) (*sonar.JiraProjectBinding, *http.Response, error) {
-	if m.GetProjectBindingFn != nil {
-		return m.GetProjectBindingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetProjectBindingFn, opt)
 }
 
 // CreateProjectBinding implements JiraClient.CreateProjectBinding.
 func (m *MockJiraClient) CreateProjectBinding(_ context.Context, body sonar.JiraProjectBinding) (*sonar.JiraProjectBinding, *http.Response, error) {
-	if m.CreateProjectBindingFn != nil {
-		return m.CreateProjectBindingFn(body)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateProjectBindingFn, body)
 }
 
 // DeleteProjectBinding implements JiraClient.DeleteProjectBinding.
 func (m *MockJiraClient) DeleteProjectBinding(_ context.Context, opt *sonar.JiraProjectBindingOptions) (*http.Response, error) {
-	if m.DeleteProjectBindingFn != nil {
-		return m.DeleteProjectBindingFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteProjectBindingFn, opt)
 }

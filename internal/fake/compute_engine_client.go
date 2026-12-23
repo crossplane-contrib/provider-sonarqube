@@ -39,18 +39,10 @@ var _ instance.ComputeEngineWorkerCountClient = &MockComputeEngineWorkerCountCli
 
 // WorkerCount implements ComputeEngineWorkerCountClient.WorkerCount.
 func (m *MockComputeEngineWorkerCountClient) WorkerCount(_ context.Context) (*sonar.CeWorkerCount, *http.Response, error) {
-	if m.WorkerCountFn != nil {
-		return m.WorkerCountFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.WorkerCountFn)
 }
 
 // SetWorkerCount implements ComputeEngineWorkerCountClient.SetWorkerCount.
 func (m *MockComputeEngineWorkerCountClient) SetWorkerCount(_ context.Context, opt *sonar.CeSetWorkerCountOptions) (*http.Response, error) {
-	if m.SetWorkerCountFn != nil {
-		return m.SetWorkerCountFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetWorkerCountFn, opt)
 }

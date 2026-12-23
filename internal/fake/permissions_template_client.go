@@ -48,121 +48,69 @@ var _ iam.PermissionsTemplatesClient = &MockPermissionsTemplatesClient{}
 
 // AddGroupToTemplate implements PermissionsTemplatesClient.AddGroupToTemplate.
 func (m *MockPermissionsTemplatesClient) AddGroupToTemplate(_ context.Context, opt *sonar.PermissionsAddGroupToTemplateOptions) (*http.Response, error) {
-	if m.AddGroupFn != nil {
-		return m.AddGroupFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddGroupFn, opt)
 }
 
 // AddProjectCreatorToTemplate implements
 // PermissionsTemplatesClient.AddProjectCreatorToTemplate.
 func (m *MockPermissionsTemplatesClient) AddProjectCreatorToTemplate(_ context.Context, opt *sonar.PermissionsAddProjectCreatorToTemplateOptions) (*http.Response, error) {
-	if m.AddProjectCreatorFn != nil {
-		return m.AddProjectCreatorFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddProjectCreatorFn, opt)
 }
 
 // AddUserToTemplate implements PermissionsTemplatesClient.AddUserToTemplate.
 func (m *MockPermissionsTemplatesClient) AddUserToTemplate(_ context.Context, opt *sonar.PermissionsAddUserToTemplateOptions) (*http.Response, error) {
-	if m.AddUserFn != nil {
-		return m.AddUserFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddUserFn, opt)
 }
 
 // CreateTemplate implements PermissionsTemplatesClient.CreateTemplate.
 func (m *MockPermissionsTemplatesClient) CreateTemplate(_ context.Context, opt *sonar.PermissionsCreateTemplateOptions) (*sonar.PermissionsCreateTemplate, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // DeleteTemplate implements PermissionsTemplatesClient.DeleteTemplate.
 func (m *MockPermissionsTemplatesClient) DeleteTemplate(_ context.Context, opt *sonar.PermissionsDeleteTemplateOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // RemoveGroupFromTemplate implements
 // PermissionsTemplatesClient.RemoveGroupFromTemplate.
 func (m *MockPermissionsTemplatesClient) RemoveGroupFromTemplate(_ context.Context, opt *sonar.PermissionsRemoveGroupFromTemplateOptions) (*http.Response, error) {
-	if m.RemoveGroupFn != nil {
-		return m.RemoveGroupFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveGroupFn, opt)
 }
 
 // RemoveProjectCreatorFromTemplate implements
 // PermissionsTemplatesClient.RemoveProjectCreatorFromTemplate.
 func (m *MockPermissionsTemplatesClient) RemoveProjectCreatorFromTemplate(_ context.Context, opt *sonar.PermissionsRemoveProjectCreatorFromTemplateOptions) (*http.Response, error) {
-	if m.RemoveProjectCreatorFn != nil {
-		return m.RemoveProjectCreatorFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveProjectCreatorFn, opt)
 }
 
 // RemoveUserFromTemplate implements
 // PermissionsTemplatesClient.RemoveUserFromTemplate.
 func (m *MockPermissionsTemplatesClient) RemoveUserFromTemplate(_ context.Context, opt *sonar.PermissionsRemoveUserFromTemplateOptions) (*http.Response, error) {
-	if m.RemoveUserFn != nil {
-		return m.RemoveUserFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveUserFn, opt)
 }
 
 // SearchTemplates implements PermissionsTemplatesClient.SearchTemplates.
 func (m *MockPermissionsTemplatesClient) SearchTemplates(_ context.Context, opt *sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchFn, opt)
 }
 
 // SetDefaultTemplate implements PermissionsTemplatesClient.SetDefaultTemplate.
 func (m *MockPermissionsTemplatesClient) SetDefaultTemplate(_ context.Context, opt *sonar.PermissionsSetDefaultTemplateOptions) (*http.Response, error) {
-	if m.SetDefaultFn != nil {
-		return m.SetDefaultFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetDefaultFn, opt)
 }
 
 // TemplateGroups implements PermissionsTemplatesClient.TemplateGroups.
 func (m *MockPermissionsTemplatesClient) TemplateGroups(_ context.Context, opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-	if m.TemplateGroupsFn != nil {
-		return m.TemplateGroupsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.TemplateGroupsFn, opt)
 }
 
 // TemplateUsers implements PermissionsTemplatesClient.TemplateUsers.
 func (m *MockPermissionsTemplatesClient) TemplateUsers(_ context.Context, opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-	if m.TemplateUsersFn != nil {
-		return m.TemplateUsersFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.TemplateUsersFn, opt)
 }
 
 // UpdateTemplate implements PermissionsTemplatesClient.UpdateTemplate.
 func (m *MockPermissionsTemplatesClient) UpdateTemplate(_ context.Context, opt *sonar.PermissionsUpdateTemplateOptions) (*sonar.PermissionsUpdateTemplate, *http.Response, error) {
-	if m.UpdateTemplateFn != nil {
-		return m.UpdateTemplateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.UpdateTemplateFn, opt)
 }

@@ -36,9 +36,5 @@ var _ instance.ComponentNavigationClient = &MockComponentNavigationClient{}
 
 // Component implements ComponentNavigationClient.Component.
 func (m *MockComponentNavigationClient) Component(_ context.Context, opt *sonar.NavigationComponentOptions) (*sonar.NavigationComponent, *http.Response, error) {
-	if m.ComponentFn != nil {
-		return m.ComponentFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ComponentFn, opt)
 }

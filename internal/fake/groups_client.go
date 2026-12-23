@@ -41,63 +41,35 @@ var _ iam.GroupsClient = &MockGroupsClient{}
 
 // CreateGroup implements GroupsClient.CreateGroup.
 func (m *MockGroupsClient) CreateGroup(_ context.Context, opt *sonar.AuthorizationsCreateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-	if m.CreateGroupFn != nil {
-		return m.CreateGroupFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateGroupFn, opt)
 }
 
 // CreateGroupMembership implements GroupsClient.CreateGroupMembership.
 func (m *MockGroupsClient) CreateGroupMembership(_ context.Context, opt *sonar.AuthorizationsCreateGroupMembershipOptions) (*sonar.AuthorizationsGroupMembership, *http.Response, error) {
-	if m.CreateGroupMembershipFn != nil {
-		return m.CreateGroupMembershipFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateGroupMembershipFn, opt)
 }
 
 // DeleteGroup implements GroupsClient.DeleteGroup.
 func (m *MockGroupsClient) DeleteGroup(_ context.Context, groupID string) (*http.Response, error) {
-	if m.DeleteGroupFn != nil {
-		return m.DeleteGroupFn(groupID)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteGroupFn, groupID)
 }
 
 // DeleteGroupMembership implements GroupsClient.DeleteGroupMembership.
 func (m *MockGroupsClient) DeleteGroupMembership(_ context.Context, membershipID string) (*http.Response, error) {
-	if m.DeleteGroupMembershipFn != nil {
-		return m.DeleteGroupMembershipFn(membershipID)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteGroupMembershipFn, membershipID)
 }
 
 // GetGroup implements GroupsClient.GetGroup.
 func (m *MockGroupsClient) GetGroup(_ context.Context, groupID string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-	if m.GetGroupFn != nil {
-		return m.GetGroupFn(groupID)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetGroupFn, groupID)
 }
 
 // SearchGroupMemberships implements GroupsClient.SearchGroupMemberships.
 func (m *MockGroupsClient) SearchGroupMemberships(_ context.Context, opt *sonar.AuthorizationsSearchGroupMembershipsOptions) (*sonar.AuthorizationsGroupMembershipsSearch, *http.Response, error) {
-	if m.SearchGroupMembershipsFn != nil {
-		return m.SearchGroupMembershipsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchGroupMembershipsFn, opt)
 }
 
 // UpdateGroup implements GroupsClient.UpdateGroup.
 func (m *MockGroupsClient) UpdateGroup(_ context.Context, groupID string, opt *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-	if m.UpdateGroupFn != nil {
-		return m.UpdateGroupFn(groupID, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateGroupFn, groupID, opt)
 }
