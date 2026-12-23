@@ -33,14 +33,10 @@ func TestALMClientConstructors(t *testing.T) {
 	}
 
 	cases := map[string]func(common.Config) any{
-		"ALMIntegrationsAzure":          func(cfg common.Config) any { return NewALMIntegrationsAzureClient(cfg) },
-		"ALMSettingsAzure":              func(cfg common.Config) any { return NewALMSettingsAzureClient(cfg) },
-		"ALMIntegrationsBitbucket":      func(cfg common.Config) any { return NewALMIntegrationsBitbucketClient(cfg) },
-		"ALMSettingsBitbucket":          func(cfg common.Config) any { return NewALMSettingsBitbucketClient(cfg) },
-		"ALMIntegrationsBitbucketCloud": func(cfg common.Config) any { return NewALMIntegrationsBitbucketCloudClient(cfg) },
-		"ALMSettingsBitbucketCloud":     func(cfg common.Config) any { return NewALMSettingsBitbucketCloudClient(cfg) },
-		"ALMIntegrationsGitHub":         func(cfg common.Config) any { return NewALMIntegrationsGitHubClient(cfg) },
-		"ALMSettingsGitHub":             func(cfg common.Config) any { return NewALMSettingsGitHubClient(cfg) },
+		"ALMSettingsAzure":          func(cfg common.Config) any { return NewALMSettingsAzureClient(cfg) },
+		"ALMSettingsBitbucket":      func(cfg common.Config) any { return NewALMSettingsBitbucketClient(cfg) },
+		"ALMSettingsBitbucketCloud": func(cfg common.Config) any { return NewALMSettingsBitbucketCloudClient(cfg) },
+		"ALMSettingsGitHub":         func(cfg common.Config) any { return NewALMSettingsGitHubClient(cfg) },
 	}
 
 	for name, fn := range cases {

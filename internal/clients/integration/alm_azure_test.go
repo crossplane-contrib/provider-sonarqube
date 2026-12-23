@@ -341,13 +341,7 @@ func TestAzureClientConstructors(t *testing.T) {
 		BaseURL:  "http://localhost:9000",
 	}
 
-	if got := NewALMIntegrationsAzureClient(config); got == nil {
-		t.Fatal("NewALMIntegrationsAzureClient() returned nil")
-	}
-
 	if got := NewALMSettingsAzureClient(config); got == nil {
 		t.Fatal("NewALMSettingsAzureClient() returned nil")
 	}
-
-	_ = &sonar.AlmIntegrationsSearchAzureReposOptions{}
 }

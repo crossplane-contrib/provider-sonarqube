@@ -353,35 +353,6 @@ func TestCloseBody(t *testing.T) {
 	})
 }
 
-// TestTimeToMetaTime tests converting [time.Time] to MetaTime.
-func TestTimeToMetaTime(t *testing.T) {
-	t.Parallel()
-
-	t.Run("NilTimeReturnsNil", func(t *testing.T) {
-		t.Parallel()
-
-		result := TimeToMetaTime(nil)
-		if result != nil {
-			t.Errorf("TimeToMetaTime(nil) = %v, want nil", result)
-		}
-	})
-
-	t.Run("ValidTimeReturnsMetaTime", func(t *testing.T) {
-		t.Parallel()
-
-		now := time.Now()
-
-		result := TimeToMetaTime(&now)
-		if result == nil {
-			t.Fatal("TimeToMetaTime() returned nil, want non-nil")
-		}
-
-		if !result.Time.Equal(now) {
-			t.Errorf("TimeToMetaTime() time = %v, want %v", result.Time, now)
-		}
-	})
-}
-
 // mustParseTime parses a time string with the given layout, panicking on error.
 func mustParseTime(layout, value string) time.Time {
 	parsedTime, err := time.Parse(layout, value)

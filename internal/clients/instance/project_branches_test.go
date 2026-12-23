@@ -59,37 +59,6 @@ func TestGenerateProjectBranchesListOptions(t *testing.T) {
 	}
 }
 
-// TestGenerateProjectBranchesDeleteOptions tests generating delete options.
-func TestGenerateProjectBranchesDeleteOptions(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		projectKey string
-		branchKey  string
-		want       *sonar.ProjectBranchesDeleteOptions
-	}{
-		"BasicDeleteOption": {
-			projectKey: "my-project",
-			branchKey:  "feature-branch",
-			want: &sonar.ProjectBranchesDeleteOptions{
-				Project: "my-project",
-				Branch:  "feature-branch",
-			},
-		},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			got := GenerateProjectBranchesDeleteOptions(tc.projectKey, tc.branchKey)
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("GenerateProjectBranchesDeleteOptions() mismatch (-want +got):\n%s", diff)
-			}
-		})
-	}
-}
-
 // TestGenerateBranchesObservations tests generating branch observations.
 func TestGenerateBranchesObservations(t *testing.T) {
 	t.Parallel()

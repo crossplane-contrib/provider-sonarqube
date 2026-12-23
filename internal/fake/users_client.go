@@ -30,7 +30,6 @@ type MockUsersClient struct {
 	CreateFn     func(opt *sonar.UsersCreateOptionsV2) (*sonar.UserV2, *http.Response, error)
 	DeactivateFn func(opt *sonar.UsersDeactivateOptionsV2) (*http.Response, error)
 	GetFn        func(userID string) (*sonar.UserV2, *http.Response, error)
-	SearchFn     func(opt *sonar.UsersSearchOptionV2) (*sonar.UsersSearchV2, *http.Response, error)
 	UpdateFn     func(userID string, opt *sonar.UsersUpdateOptionsV2) (*sonar.UserV2, *http.Response, error)
 }
 
@@ -59,15 +58,6 @@ func (m *MockUsersClient) Deactivate(_ context.Context, opt *sonar.UsersDeactiva
 func (m *MockUsersClient) Get(_ context.Context, userID string) (*sonar.UserV2, *http.Response, error) {
 	if m.GetFn != nil {
 		return m.GetFn(userID)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// Search implements UsersClient.Search.
-func (m *MockUsersClient) Search(_ context.Context, opt *sonar.UsersSearchOptionV2) (*sonar.UsersSearchV2, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
 	}
 
 	return nil, nil, errNotImplemented

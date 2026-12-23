@@ -41,7 +41,6 @@ type GroupsClient interface {
 	DeleteGroupMembership(ctx context.Context, membershipID string) (*http.Response, error)
 	GetGroup(ctx context.Context, groupID string) (*sonar.AuthorizationsGroup, *http.Response, error)
 	SearchGroupMemberships(ctx context.Context, opt *sonar.AuthorizationsSearchGroupMembershipsOptions) (*sonar.AuthorizationsGroupMembershipsSearch, *http.Response, error)
-	SearchGroups(ctx context.Context, opt *sonar.AuthorizationsSearchGroupsOptions) (*sonar.AuthorizationsGroupsSearch, *http.Response, error)
 	UpdateGroup(ctx context.Context, groupID string, opt *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error)
 }
 

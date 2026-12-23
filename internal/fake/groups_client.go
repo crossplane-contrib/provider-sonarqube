@@ -33,7 +33,6 @@ type MockGroupsClient struct {
 	DeleteGroupMembershipFn  func(membershipID string) (*http.Response, error)
 	GetGroupFn               func(groupID string) (*sonar.AuthorizationsGroup, *http.Response, error)
 	SearchGroupMembershipsFn func(opt *sonar.AuthorizationsSearchGroupMembershipsOptions) (*sonar.AuthorizationsGroupMembershipsSearch, *http.Response, error)
-	SearchGroupsFn           func(opt *sonar.AuthorizationsSearchGroupsOptions) (*sonar.AuthorizationsGroupsSearch, *http.Response, error)
 	UpdateGroupFn            func(groupID string, opt *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error)
 }
 
@@ -89,15 +88,6 @@ func (m *MockGroupsClient) GetGroup(_ context.Context, groupID string) (*sonar.A
 func (m *MockGroupsClient) SearchGroupMemberships(_ context.Context, opt *sonar.AuthorizationsSearchGroupMembershipsOptions) (*sonar.AuthorizationsGroupMembershipsSearch, *http.Response, error) {
 	if m.SearchGroupMembershipsFn != nil {
 		return m.SearchGroupMembershipsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// SearchGroups implements GroupsClient.SearchGroups.
-func (m *MockGroupsClient) SearchGroups(_ context.Context, opt *sonar.AuthorizationsSearchGroupsOptions) (*sonar.AuthorizationsGroupsSearch, *http.Response, error) {
-	if m.SearchGroupsFn != nil {
-		return m.SearchGroupsFn(opt)
 	}
 
 	return nil, nil, errNotImplemented

@@ -41,13 +41,9 @@ type ApplicationsClient interface {
 	CreateBranch(ctx context.Context, opt *sonar.ApplicationsCreateBranchOptions) (*http.Response, error)
 	Delete(ctx context.Context, opt *sonar.ApplicationsDeleteOptions) (*http.Response, error)
 	DeleteBranch(ctx context.Context, opt *sonar.ApplicationsDeleteBranchOptions) (*http.Response, error)
-	Refresh(ctx context.Context, opt *sonar.ApplicationsRefreshOptions) (*http.Response, error)
 	RemoveProject(ctx context.Context, opt *sonar.ApplicationsRemoveProjectOptions) (*http.Response, error)
-	SearchAllProjects(ctx context.Context, opt *sonar.ApplicationsSearchProjectsOptions) ([]sonar.ApplicationProject, *http.Response, error)
-	SearchProjects(ctx context.Context, opt *sonar.ApplicationsSearchProjectsOptions) (*sonar.ApplicationsSearchProjects, *http.Response, error)
 	SetTags(ctx context.Context, opt *sonar.ApplicationsSetTagsOptions) (*http.Response, error)
 	Show(ctx context.Context, opt *sonar.ApplicationsShowOptions) (*sonar.ApplicationsShow, *http.Response, error)
-	ShowLeak(ctx context.Context, opt *sonar.ApplicationsShowLeakOptions) (*sonar.ApplicationsShowLeak, *http.Response, error)
 	Update(ctx context.Context, opt *sonar.ApplicationsUpdateOptions) (*http.Response, error)
 	UpdateBranch(ctx context.Context, opt *sonar.ApplicationsUpdateBranchOptions) (*http.Response, error)
 }

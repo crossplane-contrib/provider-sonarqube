@@ -28,21 +28,11 @@ import (
 // MockProjectTagsClient is a mock implementation of
 // the ProjectTagsClient interface.
 type MockProjectTagsClient struct {
-	SearchFn func(opt *sonar.ProjectTagsSearchOptions) (*sonar.ProjectTagsSearch, *http.Response, error)
-	SetFn    func(opt *sonar.ProjectTagsSetOptions) (*http.Response, error)
+	SetFn func(opt *sonar.ProjectTagsSetOptions) (*http.Response, error)
 }
 
 // Ensure MockProjectTagsClient implements ProjectTagsClient.
 var _ instance.ProjectTagsClient = &MockProjectTagsClient{}
-
-// Search implements ProjectTagsClient.Search.
-func (m *MockProjectTagsClient) Search(_ context.Context, opt *sonar.ProjectTagsSearchOptions) (*sonar.ProjectTagsSearch, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
 
 // Set implements ProjectTagsClient.Set.
 func (m *MockProjectTagsClient) Set(_ context.Context, opt *sonar.ProjectTagsSetOptions) (*http.Response, error) {

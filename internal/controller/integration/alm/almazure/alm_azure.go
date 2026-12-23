@@ -124,9 +124,8 @@ func (c *connector) Connect(ctx context.Context, almAzure *v1alpha1.ALMAzure) (m
 	}
 
 	return &external{
-		kubeClient:         c.kube,
-		integrationsClient: integration.NewALMIntegrationsAzureClient(*config),
-		settingsClient:     integration.NewALMSettingsAzureClient(*config),
+		kubeClient:     c.kube,
+		settingsClient: integration.NewALMSettingsAzureClient(*config),
 	}, nil
 }
 
@@ -135,8 +134,6 @@ func (c *connector) Connect(ctx context.Context, almAzure *v1alpha1.ALMAzure) (m
 type external struct {
 	// kubeClient is the Kubernetes API client that can be used to get and update the managed resource. This is expected to be initialized by the connector when the external client is created.
 	kubeClient client.Client
-	// integration client that can be used to observe and manipulate ALMAzure resources in SonarQube API. This is expected to be initialized by the connector when the external client is created.
-	integrationsClient integration.ALMIntegrationsAzureClient
 	// settingsClient can be used to observe and manipulate SonarQube settings related to ALMAzure integration. This is expected to be initialized by the connector when the external client is created.
 	settingsClient integration.ALMSettingsAzureClient
 }

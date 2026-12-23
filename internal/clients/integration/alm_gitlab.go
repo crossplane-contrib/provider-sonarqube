@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package integration
+package integration //nolint:dupl // Provider-specific ALM clients share this structure, but are bound to distinct SonarQube API types.
 
 import (
 	"context"
@@ -26,15 +26,6 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
 
-// ALMIntegrationsGitLabClient is the interface for interacting with
-// SonarQube ALMGitLab API
-// It handles all the operations related to ALMGitLab in SonarQube,
-// such as creating, updating, deleting, and retrieving ALMGitLab.
-type ALMIntegrationsGitLabClient interface {
-	ALMIntegrationsClient
-	SearchGitlabRepos(ctx context.Context, opt *sonar.AlmIntegrationsSearchGitlabReposOptions) (v *sonar.AlmIntegrationsSearchGitlabRepos, resp *http.Response, err error)
-}
-
 // ALMSettingsGitLabClient is the interface for interacting with
 // SonarQube ALM settings API for GitLab
 // It handles all the operations related to ALM settings for GitLab in
@@ -43,14 +34,6 @@ type ALMSettingsGitLabClient interface {
 	ALMSettingsClient
 	CreateGitlab(ctx context.Context, opt *sonar.AlmSettingsCreateGitlabOptions) (*http.Response, error)
 	UpdateGitlab(ctx context.Context, opt *sonar.AlmSettingsUpdateGitlabOptions) (*http.Response, error)
-}
-
-// NewALMIntegrationsGitLabClient creates a new ALMIntegrationsGitLabClient
-// with the provided SonarQube client configuration.
-func NewALMIntegrationsGitLabClient(clientConfig common.Config) ALMIntegrationsGitLabClient {
-	newClient := common.NewClient(clientConfig)
-
-	return newClient.AlmIntegrations
 }
 
 // NewALMSettingsGitLabClient creates a new ALMSettingsGitLabClient with the

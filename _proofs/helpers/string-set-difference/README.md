@@ -1,7 +1,7 @@
 # StringSetDifference returns the sorted set difference
 
 **Status:** PROVED
-**Code:** `internal/helpers/formats.go:252` (`StringSetDifference`)
+**Code:** `internal/helpers/formats.go:243` (`StringSetDifference`)
 
 ## Statement
 

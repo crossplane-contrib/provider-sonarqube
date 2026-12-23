@@ -21,7 +21,7 @@ Its interface, `DefaultProjectVisibilityClient`, only exposes
 `UpdateDefaultVisibility`, which changes the visibility of future projects,
 and no cached dataset holds that. The check
 verifies, from the source, that for every decorator and every method of the
-decorated interface, embedded interfaces included (191 methods), exactly one
+decorated interface, embedded interfaces included (143 methods), exactly one
 of these holds:
 
 1. the method is overridden and reads through `cache.Fetch`/`FetchWithResponse`;
@@ -47,14 +47,14 @@ namespaces (see the decorator files):
 | LLM Create/Update/DeleteProvider, UpsertProviderMapping | providers, mappings | same |
 | DevOps mapping writes | `dop-translation/permission-mappings` | mappings |
 | Plugins Install/Uninstall/Update/CancelAll | installed, pending, updates | same |
-| Project/Application/Portfolio Create/Delete/UpdateKey/UpdateVisibility, Group and User create/update/delete, QG/QP Rename/Delete | `InvalidateEntities(kind)`, every namespace declared with `DependOn(kind)` | permissions, tokens, webhooks and editors that mention the object (rule 3) |
+| Project/Application/Portfolio Create/Delete/UpdateVisibility, Group and User create/update/delete, QG Delete, QP Rename/Delete | `InvalidateEntities(kind)`, every namespace declared with `DependOn(kind)` | permissions, tokens, webhooks and editors that mention the object (rule 3) |
 
 *Pass-through writes.* Each one changes only data that no cached namespace
 holds: group memberships, rules and conditions, project↔gate/profile
 assignments, application and portfolio composition, branches, tags, names,
 the AI-code flag, ALM project bindings. The only pass-through writes that
-create an object a dataset can mention are QualityGates `Create`/`Copy` and
-QualityProfiles `Create`/`Copy`/`Restore`. They rest on:
+create an object a dataset can mention are QualityGates `Create` and
+QualityProfiles `Create`. They rest on:
 
 - **A1.** SonarQube answers `qualitygates/search_{groups,users}` and
   `qualityprofiles/search_{groups,users}` for a gate or profile that does not

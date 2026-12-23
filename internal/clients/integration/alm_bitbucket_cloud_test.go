@@ -349,10 +349,6 @@ func TestBitbucketCloudClientConstructors(t *testing.T) {
 		BaseURL:  "http://localhost:9000",
 	}
 
-	if got := NewALMIntegrationsBitbucketCloudClient(config); got == nil {
-		t.Fatal("NewALMIntegrationsBitbucketCloudClient() returned nil")
-	}
-
 	if got := NewALMSettingsBitbucketCloudClient(config); got == nil {
 		t.Fatal("NewALMSettingsBitbucketCloudClient() returned nil")
 	}

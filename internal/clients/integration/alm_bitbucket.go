@@ -14,7 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
-package integration
+package integration //nolint:dupl // Provider-specific ALM clients share this structure, but are bound to distinct SonarQube API types.
 
 import (
 	"context"
@@ -26,19 +26,6 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
 
-// ALMIntegrationsBitbucketClient is the interface for interacting with
-// SonarQube ALMBitbucket API
-// It handles all the operations related to ALMBitbucket in SonarQube,
-// such as creating, updating, deleting, and retrieving ALMBitbucket.
-//
-//nolint:dupl // Intentional structural similarity with ALMIntegrationsGitHubClient; different provider-specific API methods prevent abstraction.
-type ALMIntegrationsBitbucketClient interface {
-	ALMIntegrationsClient
-	ListBitbucketServerProjects(ctx context.Context, opt *sonar.AlmIntegrationsListBitbucketServerProjectsOptions) (v *sonar.AlmIntegrationsListBitbucketServerProjects, resp *http.Response, err error)
-	SearchBitbucketCloudRepos(ctx context.Context, opt *sonar.AlmIntegrationsSearchBitbucketCloudReposOptions) (v *sonar.AlmIntegrationsSearchBitbucketCloudRepos, resp *http.Response, err error)
-	SearchBitbucketServerRepos(ctx context.Context, opt *sonar.AlmIntegrationsSearchBitbucketServerReposOptions) (v *sonar.AlmIntegrationsSearchBitbucketServerRepos, resp *http.Response, err error)
-}
-
 // ALMSettingsBitbucketClient is the interface for interacting with SonarQube
 // ALM settings API for Bitbucket
 // It handles all the operations related to ALM settings for Bitbucket
@@ -47,15 +34,6 @@ type ALMSettingsBitbucketClient interface {
 	ALMSettingsClient
 	CreateBitbucket(ctx context.Context, opt *sonar.AlmSettingsCreateBitbucketOptions) (*http.Response, error)
 	UpdateBitbucket(ctx context.Context, opt *sonar.AlmSettingsUpdateBitbucketOptions) (*http.Response, error)
-}
-
-// NewALMIntegrationsBitbucketClient creates a new
-// ALMIntegrationsBitbucketClient with the provided
-// SonarQube client configuration.
-func NewALMIntegrationsBitbucketClient(clientConfig common.Config) ALMIntegrationsBitbucketClient {
-	newClient := common.NewClient(clientConfig)
-
-	return newClient.AlmIntegrations
 }
 
 // NewALMSettingsBitbucketClient creates a new ALMSettingsBitbucketClient

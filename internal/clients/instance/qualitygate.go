@@ -38,23 +38,11 @@ import (
 //
 //nolint:interfacebloat // This interface wraps the SonarQube Quality Gates API which has 22 methods
 type QualityGatesClient interface {
-	AddGroup(ctx context.Context, opt *sonar.QualitygatesAddGroupOptions) (resp *http.Response, err error)
-	AddUser(ctx context.Context, opt *sonar.QualitygatesAddUserOptions) (resp *http.Response, err error)
-	Copy(ctx context.Context, opt *sonar.QualitygatesCopyOptions) (resp *http.Response, err error)
 	Create(ctx context.Context, opt *sonar.QualitygatesCreateOptions) (v *sonar.QualitygatesCreate, resp *http.Response, err error)
 	CreateCondition(ctx context.Context, opt *sonar.QualitygatesCreateConditionOptions) (v *sonar.QualitygatesCreateCondition, resp *http.Response, err error)
 	DeleteCondition(ctx context.Context, opt *sonar.QualitygatesDeleteConditionOptions) (resp *http.Response, err error)
-	Unassign(ctx context.Context, opt *sonar.QualitygatesUnassignOptions) (resp *http.Response, err error)
 	Delete(ctx context.Context, opt *sonar.QualitygatesDeleteOptions) (resp *http.Response, err error)
 	GetByProject(ctx context.Context, opt *sonar.QualitygatesGetByProjectOptions) (v *sonar.QualitygatesGetByProject, resp *http.Response, err error)
-	List(ctx context.Context) (v *sonar.QualitygatesList, resp *http.Response, err error)
-	ProjectStatus(ctx context.Context, opt *sonar.QualitygatesProjectStatusOptions) (v *sonar.QualitygatesProjectStatus, resp *http.Response, err error)
-	RemoveGroup(ctx context.Context, opt *sonar.QualitygatesRemoveGroupOptions) (resp *http.Response, err error)
-	RemoveUser(ctx context.Context, opt *sonar.QualitygatesRemoveUserOptions) (resp *http.Response, err error)
-	Rename(ctx context.Context, opt *sonar.QualitygatesRenameOptions) (resp *http.Response, err error)
-	Search(ctx context.Context, opt *sonar.QualitygatesSearchOptions) (v *sonar.QualitygatesSearch, resp *http.Response, err error)
-	SearchGroups(ctx context.Context, opt *sonar.QualitygatesSearchGroupsOptions) (v *sonar.QualitygatesSearchGroups, resp *http.Response, err error)
-	SearchUsers(ctx context.Context, opt *sonar.QualitygatesSearchUsersOptions) (v *sonar.QualitygatesSearchUsers, resp *http.Response, err error)
 	Assign(ctx context.Context, opt *sonar.QualitygatesAssignOptions) (resp *http.Response, err error)
 	SetDefault(ctx context.Context, opt *sonar.QualitygatesSetDefaultOptions) (resp *http.Response, err error)
 	SetAiCodeAssurance(ctx context.Context, opt *sonar.QualitygatesSetAiCodeAssuranceOptions) (resp *http.Response, err error)

@@ -16,7 +16,7 @@ limitations under the License.
 
 // Package integration provides clients for managing SonarQube ALM
 // (Application Lifecycle Management) and webhook integration resources.
-package integration
+package integration //nolint:dupl // Provider-specific ALM clients share this structure, but are bound to distinct SonarQube API types.
 
 import (
 	"context"
@@ -28,16 +28,6 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
 
-// ALMIntegrationsAzureClient is the interface for interacting with
-// SonarQube ALMAzure API
-// It handles all the operations related to ALMAzure in SonarQube,
-// such as creating, updating, deleting, and retrieving ALMAzure.
-type ALMIntegrationsAzureClient interface {
-	ALMIntegrationsClient
-	ListAzureProjects(ctx context.Context, opt *sonar.AlmIntegrationsListAzureProjectsOptions) (v *sonar.AlmIntegrationsListAzureProjects, resp *http.Response, err error)
-	SearchAzureRepos(ctx context.Context, opt *sonar.AlmIntegrationsSearchAzureReposOptions) (v *sonar.AlmIntegrationsSearchAzureRepos, resp *http.Response, err error)
-}
-
 // ALMSettingsAzureClient is the interface for interacting with
 // SonarQube ALM settings API for Azure
 // It handles all the operations related to ALM settings for Azure in
@@ -46,14 +36,6 @@ type ALMSettingsAzureClient interface {
 	ALMSettingsClient
 	CreateAzure(ctx context.Context, opt *sonar.AlmSettingsCreateAzureOptions) (*http.Response, error)
 	UpdateAzure(ctx context.Context, opt *sonar.AlmSettingsUpdateAzureOptions) (*http.Response, error)
-}
-
-// NewALMIntegrationsAzureClient creates a new ALMIntegrationsAzureClient
-// with the provided SonarQube client configuration.
-func NewALMIntegrationsAzureClient(clientConfig common.Config) ALMIntegrationsAzureClient {
-	newClient := common.NewClient(clientConfig)
-
-	return newClient.AlmIntegrations
 }
 
 // NewALMSettingsAzureClient creates a new ALMSettingsAzureClient with the

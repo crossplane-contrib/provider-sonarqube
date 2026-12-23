@@ -1,7 +1,7 @@
 # Fetching the rules of a Quality Profile terminates and never dereferences nil
 
 **Status:** PROVED, under the SDK contract below
-**Code:** `internal/clients/instance/rules.go:94` (`FetchAllQualityProfileRules`)
+**Code:** `internal/clients/instance/rules.go:95` (`FetchAllQualityProfileRules`)
 
 ## Statement
 

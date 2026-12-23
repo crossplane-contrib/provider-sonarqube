@@ -26,32 +26,20 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
 
-// ALMIntegrationsClient is the interface for interacting with
-// SonarQube ALM integrations API
-// It handles all the operations related to ALM integrations in SonarQube,
-// such as creating, updating, deleting, and retrieving them.
-type ALMIntegrationsClient interface {
-	CheckPat(ctx context.Context, opt *sonar.AlmIntegrationsCheckPatOptions) (v *sonar.AlmIntegrationsCheckPat, resp *http.Response, err error)
-	SetPat(ctx context.Context, opt *sonar.AlmIntegrationsSetPatOptions) (resp *http.Response, err error)
-}
-
 // ALMSettingsClient is the interface for interacting with
 // SonarQube ALM settings API
 // It handles all the operations related to ALM settings in SonarQube,
 // such as creating, updating, deleting, and retrieving them.
 type ALMSettingsClient interface {
-	CountBinding(ctx context.Context, opt *sonar.AlmSettingsCountBindingOptions) (*sonar.AlmSettingsCountBinding, *http.Response, error)
 	Delete(ctx context.Context, opt *sonar.AlmSettingsDeleteOptions) (*http.Response, error)
 	DeleteBinding(ctx context.Context, opt *sonar.AlmSettingsDeleteBindingOptions) (*http.Response, error)
 	GetBinding(ctx context.Context, opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error)
-	List(ctx context.Context, opt *sonar.AlmSettingsListOptions) (*sonar.AlmSettingsList, *http.Response, error)
 	ListDefinitions(ctx context.Context) (*sonar.AlmSettingsListDefinitions, *http.Response, error)
 	SetAzureBinding(ctx context.Context, opt *sonar.AlmSettingsSetAzureBindingOptions) (*http.Response, error)
 	SetBitbucketBinding(ctx context.Context, opt *sonar.AlmSettingsSetBitbucketBindingOptions) (*http.Response, error)
 	SetBitbucketCloudBinding(ctx context.Context, opt *sonar.AlmSettingsSetBitbucketCloudBindingOptions) (*http.Response, error)
 	SetGithubBinding(ctx context.Context, opt *sonar.AlmSettingsSetGithubBindingOptions) (*http.Response, error)
 	SetGitlabBinding(ctx context.Context, opt *sonar.AlmSettingsSetGitlabBindingOptions) (*http.Response, error)
-	Validate(ctx context.Context, opt *sonar.AlmSettingsValidateOptions) (*sonar.AlmSettingsValidation, *http.Response, error)
 }
 
 // NewALMSettingsClient creates a new ALMSettingsClient with the provided

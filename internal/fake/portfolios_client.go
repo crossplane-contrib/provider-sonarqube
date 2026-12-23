@@ -33,28 +33,20 @@ type MockPortfoliosClient struct {
 	AddPortfolioFn             func(opt *sonar.ViewsAddPortfolioOptions) (*http.Response, error)
 	AddProjectFn               func(opt *sonar.ViewsAddProjectOptions) (*http.Response, error)
 	AddProjectBranchFn         func(opt *sonar.ViewsAddProjectBranchOptions) (*http.Response, error)
-	ApplicationsFn             func(opt *sonar.ViewsApplicationsOptions) (*sonar.ViewsApplications, *http.Response, error)
 	CreateFn                   func(opt *sonar.ViewsCreateOptions) (*http.Response, error)
 	DeleteFn                   func(opt *sonar.ViewsDeleteOptions) (*http.Response, error)
-	ListFn                     func() (*sonar.ViewsList, *http.Response, error)
 	MoveFn                     func(opt *sonar.ViewsMoveOptions) (*http.Response, error)
-	MoveOptionsFn              func(opt *sonar.ViewsMoveOptionsOptions) (*sonar.ViewsMoveDestinations, *http.Response, error)
-	ProjectsFn                 func(opt *sonar.ViewsProjectsOptions) (*sonar.ViewsProjects, *http.Response, error)
-	ProjectsStatusFn           func(opt *sonar.ViewsProjectsStatusOptions) (*sonar.ViewsProjectsStatus, *http.Response, error)
-	RefreshFn                  func(opt *sonar.ViewsRefreshOptions) (*http.Response, error)
 	RemoveApplicationFn        func(opt *sonar.ViewsRemoveApplicationOptions) (*http.Response, error)
 	RemoveApplicationBranchFn  func(opt *sonar.ViewsRemoveApplicationBranchOptions) (*http.Response, error)
 	RemovePortfolioFn          func(opt *sonar.ViewsRemovePortfolioOptions) (*http.Response, error)
 	RemoveProjectFn            func(opt *sonar.ViewsRemoveProjectOptions) (*http.Response, error)
 	RemoveProjectBranchFn      func(opt *sonar.ViewsRemoveProjectBranchOptions) (*http.Response, error)
-	SearchFn                   func(opt *sonar.ViewsSearchOptions) (*sonar.ViewsSearch, *http.Response, error)
 	SetManualModeFn            func(opt *sonar.ViewsSetManualModeOptions) (*http.Response, error)
 	SetNoneModeFn              func(opt *sonar.ViewsSetNoneModeOptions) (*http.Response, error)
 	SetRegexpModeFn            func(opt *sonar.ViewsSetRegexpModeOptions) (*http.Response, error)
 	SetRemainingProjectsModeFn func(opt *sonar.ViewsSetRemainingProjectsModeOptions) (*http.Response, error)
 	SetTagsModeFn              func(opt *sonar.ViewsSetTagsModeOptions) (*http.Response, error)
 	ShowFn                     func(opt *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error)
-	SubPortfoliosFn            func(opt *sonar.ViewsSubViewsOptions) (*sonar.ViewsSubViews, *http.Response, error)
 	UpdateFn                   func(opt *sonar.ViewsUpdateOptions) (*http.Response, error)
 }
 
@@ -106,15 +98,6 @@ func (m *MockPortfoliosClient) AddProjectBranch(_ context.Context, opt *sonar.Vi
 	return nil, errNotImplemented
 }
 
-// Applications implements PortfoliosClient.Applications.
-func (m *MockPortfoliosClient) Applications(_ context.Context, opt *sonar.ViewsApplicationsOptions) (*sonar.ViewsApplications, *http.Response, error) {
-	if m.ApplicationsFn != nil {
-		return m.ApplicationsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
 // Create implements PortfoliosClient.Create.
 func (m *MockPortfoliosClient) Create(_ context.Context, opt *sonar.ViewsCreateOptions) (*http.Response, error) {
 	if m.CreateFn != nil {
@@ -133,55 +116,10 @@ func (m *MockPortfoliosClient) Delete(_ context.Context, opt *sonar.ViewsDeleteO
 	return nil, errNotImplemented
 }
 
-// List implements PortfoliosClient.List.
-func (m *MockPortfoliosClient) List(_ context.Context) (*sonar.ViewsList, *http.Response, error) {
-	if m.ListFn != nil {
-		return m.ListFn()
-	}
-
-	return nil, nil, errNotImplemented
-}
-
 // Move implements PortfoliosClient.Move.
 func (m *MockPortfoliosClient) Move(_ context.Context, opt *sonar.ViewsMoveOptions) (*http.Response, error) {
 	if m.MoveFn != nil {
 		return m.MoveFn(opt)
-	}
-
-	return nil, errNotImplemented
-}
-
-// MoveOptions implements PortfoliosClient.MoveOptions.
-func (m *MockPortfoliosClient) MoveOptions(_ context.Context, opt *sonar.ViewsMoveOptionsOptions) (*sonar.ViewsMoveDestinations, *http.Response, error) {
-	if m.MoveOptionsFn != nil {
-		return m.MoveOptionsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// Projects implements PortfoliosClient.Projects.
-func (m *MockPortfoliosClient) Projects(_ context.Context, opt *sonar.ViewsProjectsOptions) (*sonar.ViewsProjects, *http.Response, error) {
-	if m.ProjectsFn != nil {
-		return m.ProjectsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// ProjectsStatus implements PortfoliosClient.ProjectsStatus.
-func (m *MockPortfoliosClient) ProjectsStatus(_ context.Context, opt *sonar.ViewsProjectsStatusOptions) (*sonar.ViewsProjectsStatus, *http.Response, error) {
-	if m.ProjectsStatusFn != nil {
-		return m.ProjectsStatusFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// Refresh implements PortfoliosClient.Refresh.
-func (m *MockPortfoliosClient) Refresh(_ context.Context, opt *sonar.ViewsRefreshOptions) (*http.Response, error) {
-	if m.RefreshFn != nil {
-		return m.RefreshFn(opt)
 	}
 
 	return nil, errNotImplemented
@@ -230,15 +168,6 @@ func (m *MockPortfoliosClient) RemoveProjectBranch(_ context.Context, opt *sonar
 	}
 
 	return nil, errNotImplemented
-}
-
-// Search implements PortfoliosClient.Search.
-func (m *MockPortfoliosClient) Search(_ context.Context, opt *sonar.ViewsSearchOptions) (*sonar.ViewsSearch, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
 }
 
 // SetManualMode implements PortfoliosClient.SetManualMode.
@@ -291,15 +220,6 @@ func (m *MockPortfoliosClient) SetTagsMode(_ context.Context, opt *sonar.ViewsSe
 func (m *MockPortfoliosClient) Show(_ context.Context, opt *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
 	if m.ShowFn != nil {
 		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// SubPortfolios implements PortfoliosClient.SubPortfolios.
-func (m *MockPortfoliosClient) SubPortfolios(_ context.Context, opt *sonar.ViewsSubViewsOptions) (*sonar.ViewsSubViews, *http.Response, error) {
-	if m.SubPortfoliosFn != nil {
-		return m.SubPortfoliosFn(opt)
 	}
 
 	return nil, nil, errNotImplemented

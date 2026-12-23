@@ -34,15 +34,11 @@ import (
 // It handles all the operations related to Projects in SonarQube, such as
 // creating, updating, deleting, and retrieving Projects.
 type ProjectsClient interface {
-	BulkDelete(ctx context.Context, opt *sonar.ProjectsBulkDeleteOptions) (*http.Response, error)
 	Create(ctx context.Context, opt *sonar.ProjectsCreateOptions) (*sonar.ProjectsCreate, *http.Response, error)
 	Delete(ctx context.Context, opt *sonar.ProjectsDeleteOptions) (*http.Response, error)
 	GetContainsAiCode(ctx context.Context, opt *sonar.ProjectsProjectOptions) (*sonar.ProjectsContainsAiCode, *http.Response, error)
 	Search(ctx context.Context, opt *sonar.ProjectsSearchOptions) (*sonar.ProjectsSearch, *http.Response, error)
-	SearchMyProjects(ctx context.Context, opt *sonar.ProjectsSearchMyProjectsOptions) (*sonar.ProjectsSearchMyProjects, *http.Response, error)
-	SearchMyScannableProjects(ctx context.Context, opt *sonar.ProjectsSearchMyScannableProjectsOptions) (*sonar.ProjectsSearchMyScannableProjects, *http.Response, error)
 	SetContainsAiCode(ctx context.Context, opt *sonar.ProjectsSetContainsAiCodeOptions) (*http.Response, error)
-	UpdateKey(ctx context.Context, opt *sonar.ProjectsUpdateKeyOptions) (*http.Response, error)
 	UpdateVisibility(ctx context.Context, opt *sonar.ProjectsUpdateVisibilityOptions) (*http.Response, error)
 }
 
