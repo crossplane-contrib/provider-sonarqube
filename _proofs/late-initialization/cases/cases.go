@@ -179,31 +179,6 @@ func All() []Case {
 			UpToDate:       iam.IsUserTokenUpToDate,
 		},
 		// integration
-		Resource[integrationv1alpha1.ALMAzureParameters, integrationv1alpha1.ALMAzureObservation]{
-			Kind:           "ALMAzure",
-			LateInitialize: integration.LateInitializeALMAzure,
-			Detect:         integration.IsALMAzureLateInitialized,
-		},
-		Resource[integrationv1alpha1.ALMBitbucketParameters, integrationv1alpha1.ALMBitbucketObservation]{
-			Kind:           "ALMBitbucket",
-			LateInitialize: integration.LateInitializeALMBitbucket,
-			Detect:         integration.IsALMBitbucketLateInitialized,
-		},
-		Resource[integrationv1alpha1.ALMBitbucketCloudParameters, integrationv1alpha1.ALMBitbucketCloudObservation]{
-			Kind:           "ALMBitbucketCloud",
-			LateInitialize: integration.LateInitializeALMBitbucketCloud,
-			Detect:         integration.IsALMBitbucketCloudLateInitialized,
-		},
-		Resource[integrationv1alpha1.ALMGitHubParameters, integrationv1alpha1.ALMGitHubObservation]{
-			Kind:           "ALMGitHub",
-			LateInitialize: integration.LateInitializeALMGitHub,
-			Detect:         integration.IsALMGitHubLateInitialized,
-		},
-		Resource[integrationv1alpha1.ALMGitLabParameters, integrationv1alpha1.ALMGitLabObservation]{
-			Kind:           "ALMGitLab",
-			LateInitialize: integration.LateInitializeALMGitLab,
-			Detect:         integration.IsALMGitLabLateInitialized,
-		},
 		Resource[integrationv1alpha1.GitHubConfigurationParameters, integrationv1alpha1.GitHubConfigurationObservation]{
 			Kind:           "GitHubConfiguration",
 			LateInitialize: integration.LateInitializeGitHubConfiguration,

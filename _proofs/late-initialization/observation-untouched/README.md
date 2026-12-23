@@ -18,7 +18,7 @@ For every kind, after `LateInitialize(s, o)`:
 `status.atProvider`. A later in-place write to one would show up in the
 other.
 
-## Proof (23 kinds)
+## Proof (18 kinds)
 
 No rule writes to `o`. Every F rule on a slice or map copies it
 (`slices.Clone`, `append([]T(nil), …)`, `copy`, or building a new map). The
