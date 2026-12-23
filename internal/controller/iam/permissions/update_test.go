@@ -27,6 +27,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -71,7 +72,7 @@ func TestUpdate(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				AddGroupFn: func(_ *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("add error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("add error")
 				},
 			},
 			args: func() args {
@@ -86,7 +87,7 @@ func TestUpdate(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				RemoveGroupFn: func(_ *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("remove error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("remove error")
 				},
 			},
 			args: func() args {
@@ -106,7 +107,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Update", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -131,12 +132,12 @@ func TestUpdate(t *testing.T) {
 			AddGroupFn: func(opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 				added = append(added, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 			RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 				removed = append(removed, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -167,12 +168,12 @@ func TestUpdate(t *testing.T) {
 			AddUserFn: func(opt *sonar.PermissionsAddUserOptions) (*http.Response, error) {
 				added = append(added, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 			RemoveUserFn: func(opt *sonar.PermissionsRemoveUserOptions) (*http.Response, error) {
 				removed = append(removed, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -210,7 +211,7 @@ func TestEmptyPermissionsRevokeLastGrantAndConverge(t *testing.T) {
 			return &sonar.PermissionsGroups{
 				Groups: groups,
 				Paging: sonar.Paging{Total: int64(len(groups)), PageIndex: 1, PageSize: 100},
-			}, mockHTTPResponse(http.StatusOK), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 		RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 			if opt.Permission != "scan" {
@@ -219,7 +220,7 @@ func TestEmptyPermissionsRevokeLastGrantAndConverge(t *testing.T) {
 
 			removed = true
 
-			return mockHTTPResponse(http.StatusNoContent), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}}
 

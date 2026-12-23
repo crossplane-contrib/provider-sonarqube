@@ -24,7 +24,6 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -32,17 +31,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -55,30 +51,6 @@ const (
 	// testSecretValue is the HMAC secret value used in tests.
 	testSecretValue = "supersecrethmacvalue123"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface (no-op for tests).
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{StatusCode: statusCode, Body: http.NoBody}
-}
 
 // webhookSecretRef creates a test LocalSecretKeySelector.
 func webhookSecretRef(name, key string) *xpv1.LocalSecretKeySelector {
@@ -133,31 +105,6 @@ func buildKubeClient(objects []runtime.Object) *fakekube.ClientBuilder {
 	return builder
 }
 
-// checkError verifies that an error matches (or does not match) expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	if wantErrSubstr == "" && gotErr == nil {
-		return
-	}
-
-	if wantErrSubstr == "" && gotErr != nil {
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-
-		return
-	}
-
-	if wantErrSubstr != "" && gotErr == nil {
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-
-		return
-	}
-
-	if !strings.Contains(gotErr.Error(), wantErrSubstr) {
-		t.Errorf("%s() error = %q, want substring %q", method, gotErr.Error(), wantErrSubstr)
-	}
-}
-
 // TestObserve tests observing Webhook resource state.
 func TestObserve(t *testing.T) {
 	t.Parallel()
@@ -188,7 +135,7 @@ func TestObserve(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -198,7 +145,7 @@ func TestObserve(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
-					return &sonar.WebhooksList{}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.WebhooksList{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -210,7 +157,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -224,7 +171,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: "old-name", URL: testWebhookURL},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -238,7 +185,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL, HasSecret: false},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, webhookSecretRef("hook-secret", "value"))},
@@ -252,7 +199,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, webhookSecretRef("missing-secret", "value"))},
@@ -264,7 +211,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL, HasSecret: false},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
@@ -286,7 +233,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL, HasSecret: true},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
@@ -308,7 +255,7 @@ func TestObserve(t *testing.T) {
 				ListFn: func(_ *sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 					return &sonar.WebhooksList{Webhooks: []sonar.WebhooksDefinition{
 						{Key: testExternalName, Name: testWebhookName, URL: testWebhookURL, HasSecret: true},
-					}}, mockHTTPResponse(http.StatusOK), nil
+					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
@@ -332,7 +279,7 @@ func TestObserve(t *testing.T) {
 
 			got, err := externalClient.Observe(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Observe", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -378,7 +325,7 @@ func TestCreate(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				CreateFn: func(_ *sonar.WebhooksCreateOptions) (*sonar.WebhooksCreate, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
@@ -388,7 +335,7 @@ func TestCreate(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				CreateFn: func(_ *sonar.WebhooksCreateOptions) (*sonar.WebhooksCreate, *http.Response, error) {
-					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
@@ -402,7 +349,7 @@ func TestCreate(t *testing.T) {
 						return nil, nil, errors.Errorf("unexpected secret: got %q want %q", opt.Secret, testSecretValue)
 					}
 
-					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook("", webhookSecretRef("hook-secret", "value"))},
@@ -412,7 +359,7 @@ func TestCreate(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				CreateFn: func(_ *sonar.WebhooksCreateOptions) (*sonar.WebhooksCreate, *http.Response, error) {
-					return &sonar.WebhooksCreate{}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.WebhooksCreate{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
@@ -429,7 +376,7 @@ func TestCreate(t *testing.T) {
 
 			_, err := externalClient.Create(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Create", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 		})
 	}
 }
@@ -464,7 +411,7 @@ func TestUpdate(t *testing.T) {
 			webhookClient: &fake.MockWebhooksClient{
 				UpdateFn: func(_ *sonar.WebhooksUpdateOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -474,7 +421,7 @@ func TestUpdate(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				UpdateFn: func(_ *sonar.WebhooksUpdateOptions) (*http.Response, error) {
-					return mockHTTPResponse(http.StatusNoContent), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -497,7 +444,7 @@ func TestUpdate(t *testing.T) {
 
 			_, err := externalClient.Update(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Update", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 		})
 	}
 }
@@ -532,7 +479,7 @@ func TestDelete(t *testing.T) {
 			webhookClient: &fake.MockWebhooksClient{
 				DeleteFn: func(_ *sonar.WebhooksDeleteOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -542,7 +489,7 @@ func TestDelete(t *testing.T) {
 			objects: []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{
 				DeleteFn: func(_ *sonar.WebhooksDeleteOptions) (*http.Response, error) {
-					return mockHTTPResponse(http.StatusNoContent), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
@@ -559,189 +506,9 @@ func TestDelete(t *testing.T) {
 
 			_, err := externalClient.Delete(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Delete", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 		})
 	}
-}
-
-// TestDisconnect verifies that Disconnect is a no-op and returns no error.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// TestConnect tests the connector's Connect method.
-func TestConnect(t *testing.T) {
-	t.Parallel()
-
-	t.Run("TrackUsageError", func(t *testing.T) {
-		t.Parallel()
-
-		scheme := runtime.NewScheme()
-
-		addErr := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", addErr)
-		}
-
-		addErr = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", addErr)
-		}
-
-		kube := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newTestWebhook("", nil))
-
-		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-	})
-
-	t.Run("GetConfigError", func(t *testing.T) {
-		t.Parallel()
-
-		scheme := runtime.NewScheme()
-
-		addErr := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", addErr)
-		}
-
-		addErr = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", addErr)
-		}
-
-		kube := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-		wh := newTestWebhook("", nil)
-		wh.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), wh)
-
-		checkError(t, "Connect", generic.ErrGetPC, err)
-	})
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-
-		scheme := runtime.NewScheme()
-
-		addErr := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", addErr)
-		}
-
-		addErr = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", addErr)
-		}
-
-		addErr = corev1.AddToScheme(scheme)
-		if addErr != nil {
-			t.Fatalf("AddToScheme(corev1) unexpected error: %v", addErr)
-		}
-
-		providerConfig := &apisv1alpha1.ProviderConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-			Spec: apisv1alpha1.ProviderConfigSpec{
-				BaseURL: "http://localhost:9000",
-				Token: &apisv1alpha1.ProviderCredentials{
-					CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-						SecretRef: &xpv1.SecretKeySelector{
-							SecretReference: xpv1.SecretReference{Name: "prov-secret", Namespace: "default"},
-							Key:             "token",
-						},
-					},
-					Source: xpv1.CredentialsSourceSecret,
-				},
-			},
-		}
-
-		providerSecret := testKubeSecret("prov-secret", "default", "token", "test-token")
-
-		kube := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig, providerSecret).Build()
-
-		wh := newTestWebhook("", nil)
-		wh.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		got, err := c.Connect(context.Background(), wh)
-		if err != nil {
-			t.Fatalf("Connect() unexpected error: %v", err)
-		}
-
-		if got == nil {
-			t.Fatal("Connect() returned nil client")
-		}
-	})
-}
-
-// TestSetupGatedRegistersWebhookGVK verifies that SetupGated registers the
-// Webhook GVK with the gate and returns nil.
-func TestSetupGatedRegistersWebhookGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if g.gvks[0] != v1alpha1.WebhookGroupVersionKind {
-		t.Fatalf("SetupGated() GVK = %v, want %v", g.gvks[0], v1alpha1.WebhookGroupVersionKind)
-	}
-}
-
-// TestSetupGatedCallbackPanicsWhenSetupFails verifies that the registered
-// callback panics when Setup fails (e.g. nil manager).
-func TestSetupGatedCallbackPanicsWhenSetupFails(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected callback to be registered")
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
 }
 
 // TestTransportErrorDoesNotLeakSecret tests that a transport failure while
@@ -778,4 +545,11 @@ func TestTransportErrorDoesNotLeakSecret(t *testing.T) {
 			t.Errorf("%s() error leaks the webhook secret: %q", operation, gotErr.Error())
 		}
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

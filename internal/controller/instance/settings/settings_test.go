@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -48,14 +49,6 @@ const (
 //
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
-
-// mockHTTPResponse creates a minimal mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Body:       http.NoBody,
-	}
-}
 
 // errComparer compares error messages for testing.
 func errComparer(a, b error) bool {
@@ -432,7 +425,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("unexpected value")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -467,7 +460,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("unexpected key: " + opt.Key)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -500,7 +493,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("expected component to be 'settingsTestProjectKey'")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -532,7 +525,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("api error for exclusions")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -570,7 +563,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("expected field values to be set")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -648,7 +641,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("unexpected value")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -731,7 +724,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("expected sonar.obsolete.setting to be reset")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -777,7 +770,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("unexpected key: " + opt.Key)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -828,7 +821,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("api error for exclusions")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -911,7 +904,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("expected component to be 'settingsTestProjectKey'")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -1001,7 +994,7 @@ func TestDelete(t *testing.T) {
 						}
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -1034,7 +1027,7 @@ func TestDelete(t *testing.T) {
 						return nil, errors.New("expected component to be 'settingsTestProjectKey'")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -1091,7 +1084,7 @@ func TestDelete(t *testing.T) {
 						return nil, errors.New("expected no keys to reset")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -1130,14 +1123,9 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() returned unexpected error: %v", err)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

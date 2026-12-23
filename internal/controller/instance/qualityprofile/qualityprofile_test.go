@@ -30,6 +30,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -52,14 +53,6 @@ func errComparer(a, b error) bool {
 	}
 
 	return a.Error() == b.Error()
-}
-
-// mockHTTPResponse returns a mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Body:       http.NoBody,
-	}
 }
 
 // TestObserve tests the Observe method.
@@ -428,10 +421,10 @@ func TestCreate(t *testing.T) {
 							Name:     opt.Name,
 							Language: opt.Language,
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				SetDefaultFn: func(opt *sonar.QualityprofilesSetDefaultOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -496,7 +489,7 @@ func TestDelete(t *testing.T) {
 		"SuccessfulDelete": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
 				DeleteFn: func(opt *sonar.QualityprofilesDeleteOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -629,7 +622,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 		"ActivateNewRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
 				ActivateRuleFn: func(opt *sonar.QualityprofilesActivateRuleOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -652,7 +645,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 		"DeactivateUnwantedRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
 				DeactivateRuleFn: func(opt *sonar.QualityprofilesDeactivateRuleOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -675,7 +668,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 		"UpdateOutdatedRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
 				ActivateRuleFn: func(opt *sonar.QualityprofilesActivateRuleOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -813,7 +806,7 @@ func TestObserveParent(t *testing.T) {
 					ShowFn: func(_ *sonar.QualityprofilesShowOptions) (*sonar.QualityprofilesShow, *http.Response, error) {
 						return &sonar.QualityprofilesShow{Profile: sonar.QualityprofilesShownProfile{
 							Key: "key", Name: "child", Language: "go", IsInherited: tc.isInherited,
-						}}, mockHTTPResponse(), nil
+						}}, controllertest.Response(http.StatusOK), nil
 					},
 					// Left unset for profiles without parent: calling it fails.
 					InheritanceFn: func(opt *sonar.QualityprofilesInheritanceOptions) (*sonar.QualityprofilesInheritance, *http.Response, error) {
@@ -827,7 +820,7 @@ func TestObserveParent(t *testing.T) {
 
 						return &sonar.QualityprofilesInheritance{
 							Ancestors: []sonar.QualityprofilesInheritanceProfile{{Key: "parent", Name: "Sonar way"}},
-						}, mockHTTPResponse(), nil
+						}, controllertest.Response(http.StatusOK), nil
 					},
 				},
 				rulesClient: &fake.MockRulesClient{
@@ -836,7 +829,7 @@ func TestObserveParent(t *testing.T) {
 							Rules:   []sonar.RulesDetails{{Key: "go:S100"}},
 							Actives: map[string][]sonar.RulesActivation{"go:S100": {{QProfile: "key", Inherit: "INHERITED"}}},
 							Paging:  sonar.Paging{Total: 1},
-						}, mockHTTPResponse(), nil
+						}, controllertest.Response(http.StatusOK), nil
 					},
 				},
 			}
@@ -933,7 +926,7 @@ func TestUpdateParent(t *testing.T) {
 							return nil, tc.changeErr
 						}
 
-						return mockHTTPResponse(), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 					ActivateRuleFn: func(opt *sonar.QualityprofilesActivateRuleOptions) (*http.Response, error) {
 						verb := "activate "
@@ -943,7 +936,7 @@ func TestUpdateParent(t *testing.T) {
 
 						calls = append(calls, verb+opt.Rule)
 
-						return mockHTTPResponse(), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				},
 				rulesClient: &fake.MockRulesClient{
@@ -952,7 +945,7 @@ func TestUpdateParent(t *testing.T) {
 							Rules:   []sonar.RulesDetails{{Key: "go:S3"}},
 							Actives: map[string][]sonar.RulesActivation{"go:S3": {{QProfile: "key", Inherit: "INHERITED"}}},
 							Paging:  sonar.Paging{Total: 1},
-						}, mockHTTPResponse(), tc.searchErr
+						}, controllertest.Response(http.StatusOK), tc.searchErr
 					},
 				},
 			}
@@ -996,4 +989,11 @@ func TestResetUnlistedQualityProfileRuleOverridesError(t *testing.T) {
 	if len(errs) != 1 {
 		t.Errorf("resetUnlistedQualityProfileRuleOverrides(...): got %d errors, want 1", len(errs))
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

@@ -24,7 +24,6 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -33,17 +32,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -72,30 +68,6 @@ const (
 	// testSecretKey is the key of the referenced Secrets.
 	testSecretKey = "value"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface (no-op for tests).
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{StatusCode: statusCode, Body: http.NoBody}
-}
 
 // testKubeSecret creates a Kubernetes Secret with the given data.
 func testKubeSecret(name string, data map[string]string) *corev1.Secret {
@@ -198,7 +170,7 @@ func testSonarConfiguration() sonar.DopTranslationGithubConfiguration {
 func searchClient(configurations ...sonar.DopTranslationGithubConfiguration) *fake.MockGitHubConfigurationsClient {
 	return &fake.MockGitHubConfigurationsClient{
 		SearchGithubConfigurationsFn: func() (*sonar.DopTranslationGithubConfigurationsSearch, *http.Response, error) {
-			return &sonar.DopTranslationGithubConfigurationsSearch{GithubConfigurations: configurations}, mockHTTPResponse(http.StatusOK), nil
+			return &sonar.DopTranslationGithubConfigurationsSearch{GithubConfigurations: configurations}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 }
@@ -209,20 +181,6 @@ func buildKubeClient(objects []runtime.Object) *fakekube.ClientBuilder {
 	_ = corev1.AddToScheme(scheme)
 
 	return fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(objects...)
-}
-
-// checkError verifies that an error matches (or does not match) expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	switch {
-	case wantErrSubstr == "" && gotErr != nil:
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-	case wantErrSubstr != "" && gotErr == nil:
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-	case wantErrSubstr != "" && !strings.Contains(gotErr.Error(), wantErrSubstr):
-		t.Errorf("%s() error = %q, want substring %q", method, gotErr.Error(), wantErrSubstr)
-	}
 }
 
 // TestObserve tests observing the GitHub configuration.
@@ -245,7 +203,7 @@ func TestObserve(t *testing.T) {
 			objects: withSecrets(),
 			client: &fake.MockGitHubConfigurationsClient{
 				SearchGithubConfigurationsFn: func() (*sonar.DopTranslationGithubConfigurationsSearch, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			mg:               newTestGitHubConfiguration(testConfigurationID),
@@ -256,7 +214,7 @@ func TestObserve(t *testing.T) {
 			objects: withSecrets(),
 			client: &fake.MockGitHubConfigurationsClient{
 				SearchGithubConfigurationsFn: func() (*sonar.DopTranslationGithubConfigurationsSearch, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusOK), nil
+					return nil, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:              newTestGitHubConfiguration(""),
@@ -365,7 +323,7 @@ func TestObserve(t *testing.T) {
 			e := &external{kubeClient: buildKubeClient(tc.objects).Build(), client: tc.client}
 
 			got, err := e.Observe(context.Background(), tc.mg)
-			checkError(t, "Observe", tc.wantErrSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.wantErrSubstr, err)
 
 			if tc.wantErrSubstr != "" {
 				return
@@ -441,10 +399,10 @@ func TestCreate(t *testing.T) {
 			client: &fake.MockGitHubConfigurationsClient{
 				CreateGithubConfigurationFn: func(opt *sonar.DopTranslationGithubConfigurationCreateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
 					if opt.ClientId != testClientID || opt.ClientSecret != testClientSecret || opt.PrivateKey != testPrivateKey {
-						return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("unexpected credentials")
+						return nil, controllertest.Response(http.StatusBadRequest), errors.New("unexpected credentials")
 					}
 
-					return &sonar.DopTranslationGithubConfiguration{Id: testConfigurationID}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.DopTranslationGithubConfiguration{Id: testConfigurationID}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			wantCreation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{
@@ -463,7 +421,7 @@ func TestCreate(t *testing.T) {
 			objects: testCredentialSecrets(),
 			client: &fake.MockGitHubConfigurationsClient{
 				CreateGithubConfigurationFn: func(_ *sonar.DopTranslationGithubConfigurationCreateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("GitHub configuration already exists")
+					return nil, controllertest.Response(http.StatusBadRequest), errors.New("GitHub configuration already exists")
 				},
 			},
 			wantErrSubstr: errCreateConfiguration,
@@ -472,7 +430,7 @@ func TestCreate(t *testing.T) {
 			objects: testCredentialSecrets(),
 			client: &fake.MockGitHubConfigurationsClient{
 				CreateGithubConfigurationFn: func(_ *sonar.DopTranslationGithubConfigurationCreateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
-					return &sonar.DopTranslationGithubConfiguration{}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.DopTranslationGithubConfiguration{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			wantErrSubstr: errNoConfigurationID,
@@ -487,7 +445,7 @@ func TestCreate(t *testing.T) {
 			e := &external{kubeClient: buildKubeClient(tc.objects).Build(), client: tc.client}
 
 			got, err := e.Create(context.Background(), configuration)
-			checkError(t, "Create", tc.wantErrSubstr, err)
+			controllertest.CheckError(t, "Create", tc.wantErrSubstr, err)
 
 			if tc.wantErrSubstr != "" {
 				return
@@ -531,7 +489,7 @@ func TestUpdate(t *testing.T) {
 			objects: testCredentialSecrets(),
 			client: &fake.MockGitHubConfigurationsClient{
 				UpdateGithubConfigurationFn: func(_ string, _ *sonar.DopTranslationGithubConfigurationUpdateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("api error")
+					return nil, controllertest.Response(http.StatusBadRequest), errors.New("api error")
 				},
 			},
 			mg:            newTestGitHubConfiguration(testConfigurationID),
@@ -542,14 +500,14 @@ func TestUpdate(t *testing.T) {
 			client: &fake.MockGitHubConfigurationsClient{
 				UpdateGithubConfigurationFn: func(id string, opt *sonar.DopTranslationGithubConfigurationUpdateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
 					if id != testConfigurationID {
-						return nil, mockHTTPResponse(http.StatusNotFound), errors.Errorf("unexpected id %q", id)
+						return nil, controllertest.Response(http.StatusNotFound), errors.Errorf("unexpected id %q", id)
 					}
 
 					if opt.PrivateKey != testPrivateKey || opt.AllowedOrganizations == nil || !cmp.Equal(opt.AllowedOrganizations.Value, []string{"org-a"}) {
-						return nil, mockHTTPResponse(http.StatusBadRequest), errors.New("unexpected options")
+						return nil, controllertest.Response(http.StatusBadRequest), errors.New("unexpected options")
 					}
 
-					return &sonar.DopTranslationGithubConfiguration{Id: id}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.DopTranslationGithubConfiguration{Id: id}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg: newTestGitHubConfiguration(testConfigurationID),
@@ -568,7 +526,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{kubeClient: buildKubeClient(tc.objects).Build(), client: tc.client}
 
 			got, err := e.Update(context.Background(), tc.mg)
-			checkError(t, "Update", tc.wantErrSubstr, err)
+			controllertest.CheckError(t, "Update", tc.wantErrSubstr, err)
 
 			if tc.wantErrSubstr != "" {
 				return
@@ -599,10 +557,10 @@ func TestDelete(t *testing.T) {
 				DeleteGithubConfigurationFn: func(id string) (*http.Response, error) {
 					if id != testConfigurationID {
 						//nolint:nilnil // Intentional: simulating an HTTP failure.
-						return mockHTTPResponse(http.StatusNotFound), errors.Errorf("unexpected id %q", id)
+						return controllertest.Response(http.StatusNotFound), errors.Errorf("unexpected id %q", id)
 					}
 
-					return mockHTTPResponse(http.StatusNoContent), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			externalName: testConfigurationID,
@@ -611,7 +569,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockGitHubConfigurationsClient{
 				DeleteGithubConfigurationFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating an HTTP failure.
-					return mockHTTPResponse(http.StatusNotFound), errors.New("not found")
+					return controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
 			externalName: testConfigurationID,
@@ -620,7 +578,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockGitHubConfigurationsClient{
 				DeleteGithubConfigurationFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating an HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			externalName:  testConfigurationID,
@@ -636,160 +594,13 @@ func TestDelete(t *testing.T) {
 			e := &external{kubeClient: buildKubeClient(nil).Build(), client: tc.client}
 
 			_, err := e.Delete(context.Background(), configuration)
-			checkError(t, "Delete", tc.wantErrSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.wantErrSubstr, err)
 
 			if condition := configuration.GetCondition(xpv1.TypeReady); condition.Reason != xpv1.ReasonDeleting {
 				t.Errorf("Delete() Ready reason = %q, want %q", condition.Reason, xpv1.ReasonDeleting)
 			}
 		})
 	}
-}
-
-// TestDisconnect tests that Disconnect is a no-op.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Fatalf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// newTestScheme returns a scheme with the provider and core types.
-func newTestScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	for _, addToScheme := range []func(*runtime.Scheme) error{
-		apisv1alpha1.SchemeBuilder.AddToScheme,
-		v1alpha1.SchemeBuilder.AddToScheme,
-		corev1.AddToScheme,
-	} {
-		err := addToScheme(scheme)
-		if err != nil {
-			t.Fatalf("AddToScheme() unexpected error: %v", err)
-		}
-	}
-
-	return scheme
-}
-
-// TestConnect tests connecting to SonarQube.
-func TestConnect(t *testing.T) {
-	t.Parallel()
-
-	t.Run("TrackUsageError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newTestScheme(t)).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newTestGitHubConfiguration(""))
-
-		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-	})
-
-	t.Run("GetConfigError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newTestScheme(t)).Build()
-
-		configuration := newTestGitHubConfiguration("")
-		configuration.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), configuration)
-
-		checkError(t, "Connect", generic.ErrGetPC, err)
-	})
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-
-		providerConfig := &apisv1alpha1.ProviderConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: testNamespace},
-			Spec: apisv1alpha1.ProviderConfigSpec{
-				BaseURL: "http://localhost:9000",
-				Token: &apisv1alpha1.ProviderCredentials{
-					CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-						SecretRef: &xpv1.SecretKeySelector{
-							SecretReference: xpv1.SecretReference{Name: "prov-secret", Namespace: testNamespace},
-							Key:             "token",
-						},
-					},
-					Source: xpv1.CredentialsSourceSecret,
-				},
-			},
-		}
-
-		providerSecret := testKubeSecret("prov-secret", map[string]string{"token": "test-token"})
-
-		kube := fakekube.NewClientBuilder().WithScheme(newTestScheme(t)).WithObjects(providerConfig, providerSecret).Build()
-
-		configuration := newTestGitHubConfiguration("")
-		configuration.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		got, err := c.Connect(context.Background(), configuration)
-		if err != nil {
-			t.Fatalf("Connect() unexpected error: %v", err)
-		}
-
-		if got == nil {
-			t.Fatal("Connect() returned nil client")
-		}
-	})
-}
-
-// TestSetupGatedRegistersGitHubConfigurationGVK tests that SetupGated
-// registers the GitHubConfiguration GVK.
-func TestSetupGatedRegistersGitHubConfigurationGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered || g.callback == nil {
-		t.Fatal("SetupGated() expected Gate.Register to be called with a callback")
-	}
-
-	if len(g.gvks) != 1 || g.gvks[0] != v1alpha1.GitHubConfigurationGroupVersionKind {
-		t.Fatalf("SetupGated() GVKs = %v, want [%v]", g.gvks, v1alpha1.GitHubConfigurationGroupVersionKind)
-	}
-}
-
-// TestSetupGatedCallbackPanicsWhenSetupFails tests that the gated callback
-// panics when the controller setup fails.
-func TestSetupGatedCallbackPanicsWhenSetupFails(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
 }
 
 // TestTransportErrorDoesNotLeakSecrets verifies that a transport error while
@@ -848,4 +659,11 @@ func TestObserveDeletedWithoutSecrets(t *testing.T) {
 	if !got.ResourceExists {
 		t.Error("Observe(...): the configuration must still be reported as existing")
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

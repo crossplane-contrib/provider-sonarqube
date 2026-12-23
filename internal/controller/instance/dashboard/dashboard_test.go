@@ -24,25 +24,17 @@ import (
 	"time"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -54,193 +46,8 @@ const (
 	testDashboardName = "My Dashboard"
 )
 
-// mockGate is a minimal implementation of the feature gate used by SetupGated.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
 // errBoom is a generic test error.
 var errBoom = errors.New("boom")
-
-// errComparer compares errors by their message string.
-var errComparer = cmp.Comparer(func(x, y error) bool {
-	if x == nil || y == nil {
-		return x == nil && y == nil
-	}
-
-	return x.Error() == y.Error()
-})
-
-// mockHTTPOK returns a minimal 200 OK HTTP response for testing.
-func mockHTTPOK() *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK"}
-}
-
-// mockHTTPNotFound returns a minimal 404 response for testing.
-func mockHTTPNotFound() *http.Response {
-	return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found"}
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// TestSetupGatedRegistersDashboardGVK verifies SetupGated registers the
-// Dashboard GVK.
-func TestSetupGatedRegistersDashboardGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered || g.callback == nil {
-		t.Fatal("SetupGated() expected Gate.Register to be called with a callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.DashboardGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackCoverage verifies the callback body executes when
-// called. The callback panics because mgr is nil; the panic is recovered so
-// the test completes.
-func TestSetupGatedCallbackCoverage(t *testing.T) {
-	t.Parallel()
-
-	defer func() { _ = recover() }()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	_ = SetupGated(nil, o)
-
-	g.callback()
-}
-
-// TestConnect tests the Connect method.
-func TestConnect(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "sonar-secret", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	cases := map[string]struct {
-		mg      *v1alpha1.Dashboard
-		objects []runtime.Object
-		pcRef   *xpv1.ProviderConfigReference
-		wantErr string
-	}{
-		"TrackUsageError": {
-			mg:      newDashboardResource("test-application"),
-			wantErr: generic.ErrTrackPCUsage,
-		},
-		"GetConfigError": {
-			mg:      newDashboardResource("test-application"),
-			pcRef:   &xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"},
-			wantErr: generic.ErrGetPC,
-		},
-		"Success": {
-			mg:      newDashboardResource("test-application"),
-			objects: []runtime.Object{providerConfig, secret},
-			pcRef:   &xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"},
-		},
-	}
-
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithRuntimeObjects(tc.objects...).Build()
-
-			if tc.pcRef != nil {
-				tc.mg.SetProviderConfigReference(tc.pcRef)
-			}
-
-			c := newController().Connector(kubeClient)
-
-			got, err := c.Connect(context.Background(), tc.mg)
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("Connect() error = %v, want to contain %q", err, tc.wantErr)
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("Connect() unexpected error: %v", err)
-			}
-
-			if _, ok := got.(*external); !ok {
-				t.Fatalf("Connect() returned %T, want *external", got)
-			}
-		})
-	}
-}
 
 // newDashboard builds a project Dashboard resource with an optional external
 // name.
@@ -293,7 +100,7 @@ func newDashboardResource(name string) *v1alpha1.Dashboard {
 func navigationFound() *fake.MockComponentNavigationClient {
 	return &fake.MockComponentNavigationClient{
 		ComponentFn: func(_ *sonar.NavigationComponentOptions) (*sonar.NavigationComponent, *http.Response, error) {
-			return &sonar.NavigationComponent{ID: testTargetID}, mockHTTPOK(), nil
+			return &sonar.NavigationComponent{ID: testTargetID}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 }
@@ -316,7 +123,7 @@ func getDashboard(name, resourceID string) func(string) (*sonar.DashboardsDashbo
 			Layout:       `{ "widgets": [] }`,
 			ResourceType: "project",
 			ResourceId:   resourceID,
-		}, mockHTTPOK(), nil
+		}, controllertest.Response(http.StatusOK), nil
 	}
 }
 
@@ -343,20 +150,20 @@ func TestObserve(t *testing.T) {
 		},
 		"NotFound": {
 			client: &fake.MockDashboardsClient{GetFn: func(_ string) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-				return nil, mockHTTPNotFound(), errBoom
+				return nil, controllertest.Response(http.StatusNotFound), errBoom
 			}},
 			mg: newDashboard(testDashboardID),
 		},
 		"GetError": {
 			client: &fake.MockDashboardsClient{GetFn: func(_ string) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-				return nil, mockHTTPOK(), errBoom
+				return nil, controllertest.Response(http.StatusOK), errBoom
 			}},
 			mg:  newDashboard(testDashboardID),
 			err: errors.Wrap(errBoom, errObserveDashboard),
 		},
 		"GetNilResult": {
 			client: &fake.MockDashboardsClient{GetFn: func(_ string) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-				return nil, mockHTTPOK(), nil
+				return nil, controllertest.Response(http.StatusOK), nil
 			}},
 			mg:  newDashboard(testDashboardID),
 			err: errors.New(errObserveDashboard),
@@ -381,13 +188,13 @@ func TestObserve(t *testing.T) {
 		},
 		"LookupError": {
 			client:     found,
-			navigation: navigationFailing(mockHTTPOK(), errBoom), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusOK), errBoom), //nolint:bodyclose // test double, no body
 			mg:         newDashboard(testDashboardID),
 			err:        errors.Wrap(errors.Wrapf(errBoom, errLookupTarget, "project", "my-project"), errObserveDashboard),
 		},
 		"LookupWithoutID": {
 			client:     found,
-			navigation: navigationFailing(mockHTTPOK(), nil), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusOK), nil), //nolint:bodyclose // test double, no body
 			mg:         newDashboard(testDashboardID),
 			err:        errors.Wrap(errors.Wrapf(errors.New(errNoTargetID), errLookupTarget, "project", "my-project"), errObserveDashboard),
 		},
@@ -399,7 +206,7 @@ func TestObserve(t *testing.T) {
 		},
 		"MissingTarget": {
 			client:     found,
-			navigation: navigationFailing(mockHTTPNotFound(), errBoom), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusNotFound), errBoom), //nolint:bodyclose // test double, no body
 			mg:         newDashboard(testDashboardID),
 			err:        errors.Errorf(errTargetMismatch, testDashboardID, "project", "my-project"),
 		},
@@ -415,7 +222,7 @@ func TestObserve(t *testing.T) {
 		},
 		"DeletedMissingTarget": {
 			client:     found,
-			navigation: navigationFailing(mockHTTPNotFound(), errBoom), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusNotFound), errBoom), //nolint:bodyclose // test double, no body
 			mg:         deleted(newDashboard(testDashboardID)),
 		},
 	}
@@ -427,7 +234,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client, navigation: tc.navigation}
 
 			got, err := e.Observe(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("Observe() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -451,7 +258,7 @@ func TestObserveLateInitialize(t *testing.T) {
 			return &sonar.DashboardsDashboardResponse{
 				Id: testDashboardID, Name: testDashboardName, Description: "observed", Layout: `{"widgets":[]}`,
 				ResourceType: "project", ResourceId: testTargetID,
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		}},
 		navigation: navigationFound(),
 	}
@@ -482,7 +289,7 @@ func TestCreate(t *testing.T) {
 				result.Dashboards = append(result.Dashboards, sonar.DashboardsDashboardItem{Id: "existing-id", Name: name})
 			}
 
-			return result, mockHTTPOK(), nil
+			return result, controllertest.Response(http.StatusOK), nil
 		}
 	}
 	create := func(id string, err error) func(*sonar.DashboardsCreateOptions) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
@@ -491,7 +298,7 @@ func TestCreate(t *testing.T) {
 				return nil, nil, errors.Errorf("unexpected target %+v", opt)
 			}
 
-			return &sonar.DashboardsDashboardResponse{Id: id}, mockHTTPOK(), err
+			return &sonar.DashboardsDashboardResponse{Id: id}, controllertest.Response(http.StatusOK), err
 		}
 	}
 
@@ -515,19 +322,19 @@ func TestCreate(t *testing.T) {
 		},
 		"LookupError": {
 			client:     &fake.MockDashboardsClient{},
-			navigation: navigationFailing(mockHTTPOK(), errBoom), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusOK), errBoom), //nolint:bodyclose // test double, no body
 			mg:         newDashboard(""),
 			wantErr:    errCreateDashboard,
 		},
 		"TargetNotFound": {
 			client:     &fake.MockDashboardsClient{},
-			navigation: navigationFailing(mockHTTPNotFound(), errBoom), //nolint:bodyclose // test double, no body
+			navigation: navigationFailing(controllertest.Response(http.StatusNotFound), errBoom), //nolint:bodyclose // test double, no body
 			mg:         newDashboard(""),
 			wantErr:    "does not exist",
 		},
 		"ListError": {
 			client: &fake.MockDashboardsClient{ListFn: func(_ *sonar.DashboardsListOptions) (*sonar.DashboardsDashboardsResponse, *http.Response, error) {
-				return nil, mockHTTPOK(), errBoom
+				return nil, controllertest.Response(http.StatusOK), errBoom
 			}},
 			navigation: navigationFound(),
 			mg:         newDashboard(""),
@@ -581,7 +388,7 @@ func TestUpdate(t *testing.T) {
 
 	update := func(err error) func(string, *sonar.DashboardsUpdateOptions) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
 		return func(_ string, _ *sonar.DashboardsUpdateOptions) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-			return nil, mockHTTPOK(), err
+			return nil, controllertest.Response(http.StatusOK), err
 		}
 	}
 
@@ -610,7 +417,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Update(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -630,11 +437,11 @@ func TestDelete(t *testing.T) {
 		mg     *v1alpha1.Dashboard
 		err    error
 	}{
-		"Success":        {client: &fake.MockDashboardsClient{DeleteFn: remove(mockHTTPOK(), nil)}, mg: newDashboard(testDashboardID)}, //nolint:bodyclose // test double, no body
+		"Success":        {client: &fake.MockDashboardsClient{DeleteFn: remove(controllertest.Response(http.StatusOK), nil)}, mg: newDashboard(testDashboardID)}, //nolint:bodyclose // test double, no body
 		"NoExternalName": {client: &fake.MockDashboardsClient{}, mg: newDashboard("")},
-		"AlreadyGone":    {client: &fake.MockDashboardsClient{DeleteFn: remove(mockHTTPNotFound(), errBoom)}, mg: newDashboard(testDashboardID)}, //nolint:bodyclose // test double, no body
+		"AlreadyGone":    {client: &fake.MockDashboardsClient{DeleteFn: remove(controllertest.Response(http.StatusNotFound), errBoom)}, mg: newDashboard(testDashboardID)}, //nolint:bodyclose // test double, no body
 		"APIError": {
-			client: &fake.MockDashboardsClient{DeleteFn: remove(mockHTTPOK(), errBoom)}, //nolint:bodyclose // test double, no body
+			client: &fake.MockDashboardsClient{DeleteFn: remove(controllertest.Response(http.StatusOK), errBoom)}, //nolint:bodyclose // test double, no body
 			mg:     newDashboard(testDashboardID),
 			err:    errors.Wrap(errBoom, errDeleteDashboard),
 		},
@@ -647,7 +454,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Delete(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Delete() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -657,4 +464,11 @@ func TestDelete(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

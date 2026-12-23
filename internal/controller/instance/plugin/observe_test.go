@@ -26,6 +26,7 @@ import (
 	"github.com/pkg/errors"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -57,7 +58,7 @@ func TestObserve(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
 					return nil, nil, errBoom
@@ -74,10 +75,10 @@ func TestObserve(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
-					return &sonar.PluginsUpdates{Plugins: []sonar.PluginWithUpdates{}}, mockHTTPOK(), nil
+					return &sonar.PluginsUpdates{Plugins: []sonar.PluginWithUpdates{}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -94,15 +95,15 @@ func TestObserve(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
 					return &sonar.PluginsUpdates{
 						Plugins: []sonar.PluginWithUpdates{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-					return &sonar.PluginsPending{}, mockHTTPOK(), nil
+					return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{
@@ -128,15 +129,15 @@ func TestObserve(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
 					return &sonar.PluginsUpdates{
 						Plugins: []sonar.PluginWithUpdates{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-					return &sonar.PluginsPending{}, mockHTTPOK(), nil
+					return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{
@@ -176,10 +177,10 @@ func TestObservePendingInstall(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: "other-plugin"}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-					return &sonar.PluginsPending{}, mockHTTPOK(), nil
+					return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -188,12 +189,12 @@ func TestObservePendingInstall(t *testing.T) {
 		"PluginPendingInstall": {
 			client: &fake.MockPluginsClient{
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
-					return &sonar.PluginsInstalled{Plugins: []sonar.PluginInstalled{}}, mockHTTPOK(), nil
+					return &sonar.PluginsInstalled{Plugins: []sonar.PluginInstalled{}}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Installing: []sonar.PluginPending{{Key: testPluginKey, Name: "FindBugs"}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -208,7 +209,7 @@ func TestObservePendingInstall(t *testing.T) {
 		"PendingInstallAPIError": {
 			client: &fake.MockPluginsClient{
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
-					return &sonar.PluginsInstalled{Plugins: []sonar.PluginInstalled{}}, mockHTTPOK(), nil
+					return &sonar.PluginsInstalled{Plugins: []sonar.PluginInstalled{}}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return nil, nil, errBoom
@@ -237,12 +238,12 @@ func TestObservePendingRemoval(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Removing: []sonar.PluginPending{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{ctx: context.Background(), mg: newPluginDeleting(testPluginKey, testPluginKey)},
@@ -259,7 +260,7 @@ func TestObservePendingRemoval(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return nil, nil, errBoom
@@ -288,17 +289,17 @@ func TestObservePendingUpdate(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
 					return &sonar.PluginsUpdates{
 						Plugins: []sonar.PluginWithUpdates{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Updating: []sonar.PluginPendingUpdate{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: observeArgs{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -315,12 +316,12 @@ func TestObservePendingUpdate(t *testing.T) {
 				InstalledFn: func(_ *sonar.PluginsInstalledOptions) (*sonar.PluginsInstalled, *http.Response, error) {
 					return &sonar.PluginsInstalled{
 						Plugins: []sonar.PluginInstalled{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
 					return &sonar.PluginsUpdates{
 						Plugins: []sonar.PluginWithUpdates{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return nil, nil, errBoom
@@ -353,10 +354,10 @@ func TestObservePopulatesAtProvider(t *testing.T) {
 						License:     "LGPL",
 					},
 				},
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 		UpdatesFn: func() (*sonar.PluginsUpdates, *http.Response, error) {
-			return &sonar.PluginsUpdates{Plugins: []sonar.PluginWithUpdates{}}, mockHTTPOK(), nil
+			return &sonar.PluginsUpdates{Plugins: []sonar.PluginWithUpdates{}}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 

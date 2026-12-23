@@ -29,6 +29,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -90,7 +91,7 @@ func TestObserve(t *testing.T) {
 		"SearchErrorReturnsWrappedError": {
 			client: &fake.MockPermissionsTemplatesClient{
 				SearchFn: func(opt *sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
-					return nil, mockHTTPResponse(), errors.New("search failed")
+					return nil, controllertest.Response(http.StatusOK), errors.New("search failed")
 				},
 			},
 			mg:      withExternalName(newPermissionsTemplate(templateNameA), templateNameA),
@@ -100,7 +101,7 @@ func TestObserve(t *testing.T) {
 		"NotFoundReturnsNotExists": {
 			client: &fake.MockPermissionsTemplatesClient{
 				SearchFn: func(opt *sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
-					return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{}}, mockHTTPResponse(), nil
+					return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:   withExternalName(newPermissionsTemplate(templateNameA), templateNameA),
@@ -117,13 +118,13 @@ func TestObserve(t *testing.T) {
 							ProjectKeyPattern: "proj-.*",
 							Permissions:       []sonar.PermissionsTemplatePermission{{Key: "scan", WithProjectCreator: true}},
 						}},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{{Name: "devs", Permissions: []string{"scan"}}}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{{Name: "devs", Permissions: []string{"scan"}}}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{{Login: "alice", Permissions: []string{"scan"}}}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{{Login: "alice", Permissions: []string{"scan"}}}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:   baseTemplate(),
@@ -140,13 +141,13 @@ func TestObserve(t *testing.T) {
 							ProjectKeyPattern: "proj-.*",
 							Permissions:       []sonar.PermissionsTemplatePermission{{Key: "scan", WithProjectCreator: true}},
 						}},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{{Name: "devs", Permissions: []string{}}, {Name: "devs", Permissions: []string{"scan"}}}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{{Name: "devs", Permissions: []string{}}, {Name: "devs", Permissions: []string{"scan"}}}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{{Login: "alice", Permissions: []string{}}, {Login: "alice", Permissions: []string{"scan"}}}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{{Login: "alice", Permissions: []string{}}, {Login: "alice", Permissions: []string{"scan"}}}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg: func() *v1alpha1.PermissionsTemplate {
@@ -173,13 +174,13 @@ func TestObserve(t *testing.T) {
 							ProjectKeyPattern: "generated-pattern",
 							Permissions:       []sonar.PermissionsTemplatePermission{{Key: "scan", WithProjectCreator: true}, {Key: "admin", WithProjectCreator: true}},
 						}},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:   lateInitTemplate(),
@@ -190,13 +191,13 @@ func TestObserve(t *testing.T) {
 				SearchFn: func(opt *sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
 					return &sonar.PermissionsSearchTemplates{
 						PermissionTemplates: []sonar.PermissionTemplate{{ID: "template-id", Name: templateNameA}},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-					return nil, mockHTTPResponse(), errors.New("groups failed")
+					return nil, controllertest.Response(http.StatusOK), errors.New("groups failed")
 				},
 				TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, mockHTTPResponse(), nil
+					return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:      withExternalName(newPermissionsTemplate(templateNameA), "template-id"),
@@ -248,13 +249,13 @@ func TestObserveLateInitializesDefault(t *testing.T) {
 					ProjectKeyPattern: "proj-.*",
 					Permissions:       []sonar.PermissionsTemplatePermission{{Key: "scan", WithProjectCreator: true}},
 				}},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-			return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-			return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -288,13 +289,13 @@ func TestObserveReturnsExistsWhenExternalNameIsTemplateID(t *testing.T) {
 				t.Fatalf("SearchFn query = %q, want empty query", opt.Query)
 			}
 
-			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}}, mockHTTPResponse(), nil
+			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateGroupsFn: func(opt *sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-			return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateGroups{Groups: []sonar.PermissionsTemplateGroup{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateUsersFn: func(opt *sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-			return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateUsers{Users: []sonar.PermissionsTemplateUser{}, Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -323,10 +324,10 @@ func TestObservePermissionsTemplate(t *testing.T) {
 			}
 
 			if opt.Page == 1 {
-				return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}, DefaultTemplates: []sonar.PermissionsDefaultTemplate{{TemplateID: permissionsTemplateTestID}}}, mockHTTPResponse(), nil
+				return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}, DefaultTemplates: []sonar.PermissionsDefaultTemplate{{TemplateID: permissionsTemplateTestID}}}, controllertest.Response(http.StatusOK), nil
 			}
 
-			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{}}, mockHTTPResponse(), nil
+			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{}}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 
@@ -344,7 +345,7 @@ func TestObservePermissionsTemplate(t *testing.T) {
 				t.Fatalf("SearchFn query = %q, want empty query", opt.Query)
 			}
 
-			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}, DefaultTemplates: []sonar.PermissionsDefaultTemplate{{TemplateID: permissionsTemplateTestID}}}, mockHTTPResponse(), nil
+			return &sonar.PermissionsSearchTemplates{PermissionTemplates: []sonar.PermissionTemplate{{ID: permissionsTemplateTestID, Name: templateNameA}}, DefaultTemplates: []sonar.PermissionsDefaultTemplate{{TemplateID: permissionsTemplateTestID}}}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 
@@ -361,7 +362,7 @@ func TestObservePermissionsTemplate(t *testing.T) {
 	}
 
 	errExternalClient := &external{client: &fake.MockPermissionsTemplatesClient{SearchFn: func(opt *sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
-		return nil, mockHTTPResponse(), errors.New("search failed")
+		return nil, controllertest.Response(http.StatusOK), errors.New("search failed")
 	}}}
 
 	_, _, err = errExternalClient.observePermissionsTemplate(context.Background(), new(permissionsTemplateTestID), nil)
@@ -383,13 +384,13 @@ func TestObserveTemplatePermissionPagination(t *testing.T) {
 				return &sonar.PermissionsTemplateGroups{
 					Groups: make([]sonar.PermissionsTemplateGroup, 100),
 					Paging: sonar.Paging{PageIndex: 1, PageSize: 100, Total: 101},
-				}, mockHTTPResponse(), nil
+				}, controllertest.Response(http.StatusOK), nil
 			}
 
 			return &sonar.PermissionsTemplateGroups{
 				Groups: []sonar.PermissionsTemplateGroup{{Name: "devs", Permissions: []string{"scan"}}},
 				Paging: sonar.Paging{PageIndex: 2, PageSize: 100, Total: 101},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 
@@ -415,13 +416,13 @@ func TestObserveTemplatePermissionPagination(t *testing.T) {
 				return &sonar.PermissionsTemplateUsers{
 					Users:  make([]sonar.PermissionsTemplateUser, 100),
 					Paging: sonar.Paging{PageIndex: 1, PageSize: 100, Total: 101},
-				}, mockHTTPResponse(), nil
+				}, controllertest.Response(http.StatusOK), nil
 			}
 
 			return &sonar.PermissionsTemplateUsers{
 				Users:  []sonar.PermissionsTemplateUser{{Login: "alice", Permissions: []string{"scan"}}},
 				Paging: sonar.Paging{PageIndex: 2, PageSize: 100, Total: 101},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 

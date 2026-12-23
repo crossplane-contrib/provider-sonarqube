@@ -33,6 +33,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -72,7 +73,7 @@ func TestObserve(t *testing.T) {
 			objects: []runtime.Object{},
 			client: &fake.MockLicensesClient{
 				GetFn: func() (*sonar.LicenseGet, *http.Response, error) {
-					return &sonar.LicenseGet{}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.LicenseGet{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestLicense("", licenseKeyRef)},
@@ -82,7 +83,7 @@ func TestObserve(t *testing.T) {
 			objects: []runtime.Object{},
 			client: &fake.MockLicensesClient{
 				GetFn: func() (*sonar.LicenseGet, *http.Response, error) {
-					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
@@ -92,7 +93,7 @@ func TestObserve(t *testing.T) {
 			objects: []runtime.Object{testSecret("license-key", "default", "license", testLicenseKey)},
 			client: &fake.MockLicensesClient{
 				GetFn: func() (*sonar.LicenseGet, *http.Response, error) {
-					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
@@ -110,7 +111,7 @@ func TestObserve(t *testing.T) {
 			},
 			client: &fake.MockLicensesClient{
 				GetFn: func() (*sonar.LicenseGet, *http.Response, error) {
-					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
@@ -128,7 +129,7 @@ func TestObserve(t *testing.T) {
 			},
 			client: &fake.MockLicensesClient{
 				GetFn: func() (*sonar.LicenseGet, *http.Response, error) {
-					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
@@ -156,7 +157,7 @@ func TestObserve(t *testing.T) {
 			e := &external{kube: kubeClient, client: tc.client}
 
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
-			checkError(t, "Observe", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -360,7 +361,7 @@ func TestResolveLicenseKey(t *testing.T) {
 			e := &external{kube: kubeClient}
 
 			got, err := e.resolveLicenseKey(context.Background(), tc.license)
-			checkError(t, "resolveLicenseKey", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "resolveLicenseKey", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return

@@ -27,6 +27,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache/cachetest"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -45,21 +46,21 @@ func TestLifecycleWithCacheGeneratesOnce(t *testing.T) {
 		SearchFn: func(*sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 			calls["Search"]++
 
-			return &sonar.UserTokensSearch{UserTokens: slices.Clone(tokens)}, mockHTTPOK(), nil
+			return &sonar.UserTokensSearch{UserTokens: slices.Clone(tokens)}, controllertest.Response(http.StatusOK), nil
 		},
 		GenerateFn: func(opt *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
 			calls["Generate"]++
 
 			tokens = append(tokens, sonar.UserToken{Name: opt.Name, ExpirationDate: opt.ExpirationDate})
 
-			return &sonar.UserTokensGenerate{Name: opt.Name, Token: "secret", ExpirationDate: opt.ExpirationDate}, mockHTTPOK(), nil
+			return &sonar.UserTokensGenerate{Name: opt.Name, Token: "secret", ExpirationDate: opt.ExpirationDate}, controllertest.Response(http.StatusOK), nil
 		},
 		RevokeFn: func(opt *sonar.UserTokensRevokeOptions) (*http.Response, error) {
 			calls["Revoke"]++
 
 			tokens = slices.DeleteFunc(tokens, func(token sonar.UserToken) bool { return token.Name == opt.Name })
 
-			return mockHTTPNoContent(), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}
 	e := &external{client: iam.NewCachedUserTokensClient(inner, cachetest.NewScoped(t))}

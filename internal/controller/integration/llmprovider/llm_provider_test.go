@@ -19,11 +19,9 @@ package llmprovider
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
@@ -32,17 +30,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/utils/ptr"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -55,23 +50,6 @@ const (
 	// testConnSecret is the connection secret name.
 	testConnSecret = "llm-conn"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	callback func()
-	gvks     []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface (no-op for tests).
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
 
 // okResponse returns an empty 200 response.
 func okResponse() *http.Response {
@@ -178,20 +156,6 @@ func defaultKube() client.Client {
 		secret("openai", map[string]string{"apiKey": testAPIKey}),
 		secret(testConnSecret, map[string]string{"configuration.apiKey": testAPIKey}),
 	)
-}
-
-// checkError verifies that an error matches (or does not match) expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	switch {
-	case wantErrSubstr == "" && gotErr != nil:
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-	case wantErrSubstr != "" && gotErr == nil:
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-	case wantErrSubstr != "" && !strings.Contains(gotErr.Error(), wantErrSubstr):
-		t.Errorf("%s() error = %q, want substring %q", method, gotErr.Error(), wantErrSubstr)
-	}
 }
 
 // TestObserve tests observing LLMProvider resources.
@@ -319,7 +283,7 @@ func TestObserve(t *testing.T) {
 			mg := tc.mg()
 
 			got, err := e.Observe(context.Background(), mg)
-			checkError(t, "Observe", tc.wantErr, err)
+			controllertest.CheckError(t, "Observe", tc.wantErr, err)
 
 			if got.ResourceExists != tc.wantExists || got.ResourceUpToDate != tc.wantUpToDate {
 				t.Errorf("Observe() = exists %v, upToDate %v, want %v, %v", got.ResourceExists, got.ResourceUpToDate, tc.wantExists, tc.wantUpToDate)
@@ -433,7 +397,7 @@ func TestCreate(t *testing.T) {
 			e := &external{kubeClient: tc.kube, client: tc.client()}
 
 			_, err := e.Create(context.Background(), tc.mg())
-			checkError(t, "Create", tc.wantErr, err)
+			controllertest.CheckError(t, "Create", tc.wantErr, err)
 		})
 	}
 }
@@ -463,7 +427,7 @@ func TestUpdate(t *testing.T) {
 		e := &external{kubeClient: defaultKube(), client: newMockClient()}
 
 		_, err := e.Update(context.Background(), newTestLLMProvider(""))
-		checkError(t, "Update", "external name is not set", err)
+		controllertest.CheckError(t, "Update", "external name is not set", err)
 	})
 
 	t.Run("ProviderTypeChanged", func(t *testing.T) {
@@ -473,7 +437,7 @@ func TestUpdate(t *testing.T) {
 		mg.Status.AtProvider.Provider = "ANTHROPIC"
 
 		_, err := (&external{kubeClient: defaultKube(), client: newMockClient()}).Update(context.Background(), mg)
-		checkError(t, "Update", "the type cannot be changed", err)
+		controllertest.CheckError(t, "Update", "the type cannot be changed", err)
 	})
 
 	t.Run("MappingOnly", func(t *testing.T) {
@@ -596,7 +560,7 @@ func TestUpdate(t *testing.T) {
 			tc.mutate(mock, mg)
 
 			_, err := (&external{kubeClient: tc.kube, client: mock}).Update(context.Background(), mg)
-			checkError(t, "Update", tc.wantErr, err)
+			controllertest.CheckError(t, "Update", tc.wantErr, err)
 		})
 	}
 }
@@ -631,7 +595,7 @@ func TestUpdateSecretRotatedMappingFails(t *testing.T) {
 
 		connSecret := secret(testConnSecret, map[string]string{"configuration.apiKey": "sk-old"})
 		connSecret.Type = resource.SecretTypeConnection
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(secret("openai", map[string]string{"apiKey": testAPIKey}), connSecret).Build()
+		kube := fakekube.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(secret("openai", map[string]string{"apiKey": testAPIKey}), connSecret).Build()
 		e := &external{kubeClient: kube, client: mock, publisher: managed.NewAPILocalSecretPublisher(kube, kube.Scheme())}
 
 		for range 2 {
@@ -639,7 +603,7 @@ func TestUpdateSecretRotatedMappingFails(t *testing.T) {
 			mg.Spec.ForProvider.ModelMappings[0].ModelIdentifier = "gpt-5"
 
 			_, err := e.Update(context.Background(), mg)
-			checkError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
+			controllertest.CheckError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
 		}
 
 		if updates != 1 {
@@ -661,7 +625,7 @@ func TestUpdateSecretRotatedMappingFails(t *testing.T) {
 		mock := rotatedMappingFailsMock(&updates)
 
 		// An uncontrolled Opaque Secret cannot be written by the publisher.
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(
+		kube := fakekube.NewClientBuilder().WithScheme(controllertest.Scheme(t)).WithObjects(
 			secret("openai", map[string]string{"apiKey": testAPIKey}),
 			secret(testConnSecret, map[string]string{"configuration.apiKey": "sk-old"}),
 		).Build()
@@ -669,8 +633,8 @@ func TestUpdateSecretRotatedMappingFails(t *testing.T) {
 		mg.Spec.ForProvider.ModelMappings[0].ModelIdentifier = "gpt-5"
 
 		_, err := (&external{kubeClient: kube, client: mock, publisher: managed.NewAPILocalSecretPublisher(kube, kube.Scheme())}).Update(context.Background(), mg)
-		checkError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
-		checkError(t, "Update", errPublishSecrets, err)
+		controllertest.CheckError(t, "Update", "cannot map AI capability AI_CODEFIX", err)
+		controllertest.CheckError(t, "Update", errPublishSecrets, err)
 	})
 }
 
@@ -747,18 +711,8 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			_, err := (&external{kubeClient: newKube(), client: tc.client()}).Delete(context.Background(), tc.mg)
-			checkError(t, "Delete", tc.wantErr, err)
+			controllertest.CheckError(t, "Delete", tc.wantErr, err)
 		})
-	}
-}
-
-// TestDisconnect tests that Disconnect is a no-op.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	err := (&external{}).Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v", err)
 	}
 }
 
@@ -792,7 +746,7 @@ func TestGetSavedSecretsHeaders(t *testing.T) {
 	mg.Spec.ForProvider.HTTPHeaders[1].ValueSecretRef.Name = "missing"
 
 	_, err = e.readSecrets(context.Background(), mg)
-	checkError(t, "readSecrets", `cannot get HTTP header "Authorization"`, err)
+	controllertest.CheckError(t, "readSecrets", `cannot get HTTP header "Authorization"`, err)
 
 	mg.Spec.WriteConnectionSecretToReference = nil
 
@@ -802,104 +756,9 @@ func TestGetSavedSecretsHeaders(t *testing.T) {
 	}
 }
 
-// newScheme returns a scheme with the provider and integration types.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	for _, add := range []func(*runtime.Scheme) error{apisv1alpha1.SchemeBuilder.AddToScheme, v1alpha1.SchemeBuilder.AddToScheme, corev1.AddToScheme} {
-		err := add(scheme)
-		if err != nil {
-			t.Fatalf("AddToScheme() error = %v", err)
-		}
-	}
-
-	return scheme
-}
-
-// TestConnect tests connecting to SonarQube.
-func TestConnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	t.Run("GetConfigError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		mg := newTestLLMProvider("")
-		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), mg)
-		checkError(t, "Connect", generic.ErrGetPC, err)
-	})
-
-	t.Run("TrackUsageError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newTestLLMProvider(""))
-		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-	})
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-
-		providerConfig := &apisv1alpha1.ProviderConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: testNamespace},
-			Spec: apisv1alpha1.ProviderConfigSpec{
-				BaseURL: "http://localhost:9000",
-				Token: &apisv1alpha1.ProviderCredentials{
-					CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-						SecretRef: &xpv1.SecretKeySelector{
-							SecretReference: xpv1.SecretReference{Name: "prov-secret", Namespace: testNamespace},
-							Key:             "token",
-						},
-					},
-					Source: xpv1.CredentialsSourceSecret,
-				},
-			},
-		}
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, secret("prov-secret", map[string]string{"token": "t"})).Build()
-		mg := newTestLLMProvider("")
-		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		got, err := c.Connect(context.Background(), mg)
-		if err != nil || got == nil {
-			t.Fatalf("Connect() = %v, %v", got, err)
-		}
-	})
-}
-
-// TestSetupGated tests that SetupGated registers the LLMProvider GVK and
-// that the callback panics when setup fails.
-func TestSetupGated(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() error = %v", err)
-	}
-
-	if len(g.gvks) != 1 || g.gvks[0] != v1alpha1.LLMProviderGroupVersionKind {
-		t.Fatalf("SetupGated() GVKs = %v", g.gvks)
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

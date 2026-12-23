@@ -24,24 +24,15 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // Unlike many Kubernetes projects Crossplane does not use third party testing
@@ -59,46 +50,8 @@ const (
 	testPortfolioName = "My Portfolio"
 )
 
-// mockGate is a minimal implementation of the feature gate used by SetupGated.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
 // errBoom is a generic test error.
 var errBoom = errors.New("boom")
-
-// errComparer compares errors by their message string.
-var errComparer = cmp.Comparer(func(x, y error) bool {
-	if x == nil || y == nil {
-		return x == nil && y == nil
-	}
-
-	return x.Error() == y.Error()
-})
-
-// mockHTTPOK returns a minimal 200 OK HTTP response for testing.
-func mockHTTPOK() *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK"}
-}
-
-// mockHTTPNotFound returns a minimal 404 response for testing.
-func mockHTTPNotFound() *http.Response {
-	return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found"}
-}
 
 // newPortfolio builds a Portfolio resource with the given key and
 // optional external name.
@@ -132,191 +85,6 @@ func newPortfolioWithMode(key, name, externalName, mode, regexp, tags, branch st
 	return p
 }
 
-// newPortfolioResource returns a Portfolio suitable for Connect tests.
-func newPortfolioResource(name string) *v1alpha1.Portfolio {
-	return &v1alpha1.Portfolio{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: v1alpha1.PortfolioGroupVersionKind.GroupVersion().String(),
-			Kind:       v1alpha1.PortfolioKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			UID:       types.UID(name + "-uid"),
-		},
-		Spec: v1alpha1.PortfolioSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider: v1alpha1.PortfolioParameters{
-				Key:  testPortfolioKey,
-				Name: testPortfolioName,
-			},
-		},
-	}
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// TestSetupGatedRegistersPortfolioGVK verifies SetupGated registers
-// the Portfolio GVK.
-func TestSetupGatedRegistersPortfolioGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.PortfolioGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackCoverage verifies the callback body executes
-// when called.
-// The callback panics because mgr is nil; the panic is recovered so
-// the test completes.
-func TestSetupGatedCallbackCoverage(t *testing.T) {
-	t.Parallel()
-
-	defer func() { _ = recover() }()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	_ = SetupGated(nil, o)
-
-	g.callback()
-}
-
-// TestConnectTrackUsageError verifies Connect returns an error when
-// usage tracking fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	p := newPortfolioResource("test-portfolio")
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), p)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError verifies Connect returns an error when
-// the ProviderConfig is missing.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	p := newPortfolioResource("test-portfolio")
-	p.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), p)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess verifies Connect returns a valid ExternalClient
-// on success.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{
-							Name:      "sonar-secret",
-							Namespace: "default",
-						},
-						Key: "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, secret).Build()
-	p := newPortfolioResource("test-portfolio")
-	p.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), p)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected non-nil external client")
-	}
-
-	if _, ok := got.(*external); !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
-	}
-}
-
 // TestObserve tests the Observe method.
 func TestObserve(t *testing.T) {
 	t.Parallel()
@@ -347,7 +115,7 @@ func TestObserve(t *testing.T) {
 		"ShowNotFoundReturnsNotExists": {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: func(_ *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
-					return nil, mockHTTPNotFound(), errBoom
+					return nil, controllertest.Response(http.StatusNotFound), errBoom
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -359,7 +127,7 @@ func TestObserve(t *testing.T) {
 		"ShowAPIError": {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: func(_ *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
-					return nil, mockHTTPOK(), errBoom
+					return nil, controllertest.Response(http.StatusOK), errBoom
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -374,7 +142,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.ViewDetails{Key: testPortfolioKey,
 						Name:          testPortfolioName,
 						Visibility:    "public",
-						SelectionMode: selectionModeNone}, mockHTTPOK(), nil
+						SelectionMode: selectionModeNone}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -392,10 +160,10 @@ func TestObserve(t *testing.T) {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: func(opt *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
 					if opt.Key == testParentKey {
-						return nil, mockHTTPOK(), errBoom
+						return nil, controllertest.Response(http.StatusOK), errBoom
 					}
 
-					return newPortfolioDetails(testPortfolioName), mockHTTPOK(), nil
+					return newPortfolioDetails(testPortfolioName), controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newSubPortfolio(testParentKey)},
@@ -449,7 +217,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.ViewDetails{Key: testPortfolioKey,
 						Name:          "Old Name",
 						Visibility:    "public",
-						SelectionMode: selectionModeNone}, mockHTTPOK(), nil
+						SelectionMode: selectionModeNone}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -472,7 +240,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Observe() error -want +got:\n%s", diff)
 			}
 
@@ -509,16 +277,16 @@ func showWithParent(parent string) func(opt *sonar.ViewsShowOptions) (*sonar.Vie
 	return func(opt *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
 		switch opt.Key {
 		case testPortfolioKey:
-			return newPortfolioDetails(testPortfolioName), mockHTTPOK(), nil
+			return newPortfolioDetails(testPortfolioName), controllertest.Response(http.StatusOK), nil
 		case parent:
 			return &sonar.ViewDetails{
 				Key: parent, Qualifier: "VW",
 				SubViews: []sonar.View{{Key: testPortfolioKey, Qualifier: "SVW"}},
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		case "other-parent":
-			return &sonar.ViewDetails{Key: opt.Key, Qualifier: "VW"}, mockHTTPOK(), nil
+			return &sonar.ViewDetails{Key: opt.Key, Qualifier: "VW"}, controllertest.Response(http.StatusOK), nil
 		default:
-			return nil, mockHTTPNotFound(), errBoom
+			return nil, controllertest.Response(http.StatusNotFound), errBoom
 		}
 	}
 }
@@ -539,7 +307,7 @@ func TestCreate(t *testing.T) {
 	}
 
 	okNoneMode := func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
-		return mockHTTPOK(), nil
+		return controllertest.Response(http.StatusOK), nil
 	}
 
 	cases := map[string]struct {
@@ -562,7 +330,7 @@ func TestCreate(t *testing.T) {
 		"SetSelectionModeError": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetNoneModeFn: func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
 					return nil, errBoom
@@ -577,7 +345,7 @@ func TestCreate(t *testing.T) {
 		"SuccessNONEMode": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetNoneModeFn: okNoneMode,
 			},
@@ -591,10 +359,10 @@ func TestCreate(t *testing.T) {
 		"SuccessMANUALMode": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetManualModeFn: func(_ *sonar.ViewsSetManualModeOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeManual, "", "", "")},
@@ -607,10 +375,10 @@ func TestCreate(t *testing.T) {
 		"SuccessREGEXPMode": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetRegexpModeFn: func(_ *sonar.ViewsSetRegexpModeOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRegexp, ".*", "", "main")},
@@ -623,10 +391,10 @@ func TestCreate(t *testing.T) {
 		"SuccessREMAININGMode": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetRemainingProjectsModeFn: func(_ *sonar.ViewsSetRemainingProjectsModeOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRemaining, "", "", "")},
@@ -643,7 +411,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.Errorf("unexpected create options %+v", opt)
 					}
 
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetNoneModeFn: okNoneMode,
 			},
@@ -657,10 +425,10 @@ func TestCreate(t *testing.T) {
 		"SuccessTAGSMode": {
 			client: &fake.MockPortfoliosClient{
 				CreateFn: func(_ *sonar.ViewsCreateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetTagsModeFn: func(_ *sonar.ViewsSetTagsModeOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeTags, "", "java,go", "")},
@@ -679,7 +447,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Create() error -want +got:\n%s", diff)
 			}
 
@@ -712,7 +480,7 @@ func TestUpdate(t *testing.T) {
 	}
 
 	okNoneMode := func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
-		return mockHTTPOK(), nil
+		return controllertest.Response(http.StatusOK), nil
 	}
 
 	cases := map[string]struct {
@@ -743,7 +511,7 @@ func TestUpdate(t *testing.T) {
 		"SetSelectionModeError": {
 			client: &fake.MockPortfoliosClient{
 				UpdateFn: func(_ *sonar.ViewsUpdateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetNoneModeFn: func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
 					return nil, errBoom
@@ -758,7 +526,7 @@ func TestUpdate(t *testing.T) {
 		"Success": {
 			client: &fake.MockPortfoliosClient{
 				UpdateFn: func(_ *sonar.ViewsUpdateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				SetNoneModeFn: okNoneMode,
 			},
@@ -777,7 +545,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Update() error -want +got:\n%s", diff)
 			}
 
@@ -827,7 +595,7 @@ func TestDelete(t *testing.T) {
 		"NotFoundIsDeleted": {
 			client: &fake.MockPortfoliosClient{
 				DeleteFn: func(_ *sonar.ViewsDeleteOptions) (*http.Response, error) {
-					return mockHTTPNotFound(), errBoom //nolint:nilnil // SonarQube returns the 404 response alongside the error
+					return controllertest.Response(http.StatusNotFound), errBoom //nolint:nilnil // SonarQube returns the 404 response alongside the error
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -839,7 +607,7 @@ func TestDelete(t *testing.T) {
 		"Success": {
 			client: &fake.MockPortfoliosClient{
 				DeleteFn: func(_ *sonar.ViewsDeleteOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
@@ -857,7 +625,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Delete() error -want +got:\n%s", diff)
 			}
 
@@ -865,18 +633,6 @@ func TestDelete(t *testing.T) {
 				t.Errorf("Delete() result -want +got:\n%s", diff)
 			}
 		})
-	}
-}
-
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v, want nil", err)
 	}
 }
 
@@ -894,7 +650,7 @@ func TestSetSelectionModePassesCorrectOptions(t *testing.T) {
 			SetNoneModeFn: func(opt *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
 				captured = opt.Portfolio
 
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -920,7 +676,7 @@ func TestSetSelectionModePassesCorrectOptions(t *testing.T) {
 				capturedRegexp = opt.Regexp
 				capturedBranch = opt.Branch
 
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -949,7 +705,7 @@ func TestSetSelectionModePassesCorrectOptions(t *testing.T) {
 			SetTagsModeFn: func(opt *sonar.ViewsSetTagsModeOptions) (*http.Response, error) {
 				capturedTags = opt.Tags
 
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -974,7 +730,7 @@ func TestSetSelectionModePassesCorrectOptions(t *testing.T) {
 			SetNoneModeFn: func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
 				called = true
 
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -1014,7 +770,7 @@ func recordingPortfoliosClient(calls *[]string, fail string) *fake.MockPortfolio
 			return nil, errBoom
 		}
 
-		return mockHTTPOK(), nil
+		return controllertest.Response(http.StatusOK), nil
 	}
 
 	return &fake.MockPortfoliosClient{
@@ -1178,9 +934,16 @@ func TestUpdateMemberErrors(t *testing.T) {
 			e := &external{client: recordingPortfoliosClient(&calls, fail)}
 
 			_, err := e.Update(context.Background(), newManualPortfolio())
-			if diff := cmp.Diff(want, err, errComparer); diff != "" {
+			if diff := cmp.Diff(want, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Update() error -want +got:\n%s", diff)
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

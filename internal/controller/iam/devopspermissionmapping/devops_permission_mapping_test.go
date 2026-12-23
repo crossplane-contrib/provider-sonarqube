@@ -22,25 +22,17 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/client-go/rest"
-	ctrl "sigs.k8s.io/controller-runtime"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // errBoom is the error returned by failing fakes.
@@ -280,121 +272,9 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestConnect tests the construction of the external client.
-func TestConnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	scheme := runtime.NewScheme()
-	for _, add := range []func(*runtime.Scheme) error{corev1.AddToScheme, apisv1alpha1.SchemeBuilder.AddToScheme, v1alpha1.SchemeBuilder.AddToScheme} {
-		err := add(scheme)
-		if err != nil {
-			t.Fatalf("AddToScheme() error = %v", err)
-		}
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "credentials", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("token")},
-	}
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "config", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://sonarqube/api",
-			Token: &apisv1alpha1.ProviderCredentials{
-				Source: xpv1.CredentialsSourceSecret,
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "credentials", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-			},
-		},
-	}
-
-	cases := map[string]struct {
-		configName string
-		wantErr    bool
-	}{
-		"Success":               {configName: "config"},
-		"MissingProviderConfig": {configName: "absent", wantErr: true},
-	}
-
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			kube := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(secret.DeepCopy(), providerConfig.DeepCopy()).Build()
-			c := newController().Connector(kube)
-			mapping := newMapping("custom")
-			mapping.UID = "uid"
-			mapping.Spec.ProviderConfigReference = &xpv1.ProviderConfigReference{Kind: "ProviderConfig", Name: tc.configName}
-
-			got, err := c.Connect(context.Background(), mapping)
-			if (err != nil) != tc.wantErr {
-				t.Fatalf("Connect() error = %v, wantErr %t", err, tc.wantErr)
-			}
-
-			if (got != nil) == tc.wantErr {
-				t.Errorf("Connect() client = %v, wantErr %t", got, tc.wantErr)
-			}
-		})
-	}
-}
-
-// mockGate records the registrations of a controller.
-type mockGate struct {
-	gvks []schema.GroupVersionKind
-}
-
-// Register records the gated kinds.
-func (m *mockGate) Register(_ func(), gvks ...schema.GroupVersionKind) {
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set is a no-op.
-func (m *mockGate) Set(schema.GroupVersionKind, bool) bool {
-	return true
-}
-
-// TestSetupGated tests that the controller waits for its CRD.
-func TestSetupGated(t *testing.T) {
-	t.Parallel()
-
-	gate := &mockGate{}
-
-	options := helpers.Options{Options: controller.DefaultOptions()}
-	options.Gate = gate
-
-	err := SetupGated(nil, options)
-	if err != nil {
-		t.Fatalf("SetupGated() error = %v", err)
-	}
-
-	if diff := cmp.Diff([]schema.GroupVersionKind{v1alpha1.DevOpsPermissionMappingGroupVersionKind}, gate.gvks); diff != "" {
-		t.Errorf("SetupGated() gated kinds (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetup tests that the controller registers with a manager. The manager is
-// never started, so no API server is needed.
-func TestSetup(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() error = %v", err)
-	}
-
-	mgr, err := ctrl.NewManager(&rest.Config{Host: "http://127.0.0.1:0"}, ctrl.Options{Scheme: scheme})
-	if err != nil {
-		t.Fatalf("NewManager() error = %v", err)
-	}
-
-	err = newController().Setup(mgr, helpers.Options{Options: controller.DefaultOptions()})
-	if err != nil {
-		t.Errorf("Setup() error = %v", err)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

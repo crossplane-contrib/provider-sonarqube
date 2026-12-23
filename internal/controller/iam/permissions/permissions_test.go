@@ -25,24 +25,15 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // Unlike many Kubernetes projects Crossplane does not use third party testing
@@ -52,58 +43,6 @@ import (
 //
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set is a no-op for the mock gate.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{
-		StatusCode: statusCode,
-		Body:       http.NoBody,
-	}
-}
-
-// checkError asserts the error matches the expected substring.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	if wantErrSubstr == "" && gotErr == nil {
-		return
-	}
-
-	if wantErrSubstr == "" && gotErr != nil {
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-
-		return
-	}
-
-	if wantErrSubstr != "" && gotErr == nil {
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-
-		return
-	}
-
-	if !strings.Contains(gotErr.Error(), wantErrSubstr) {
-		t.Errorf("%s() error = %q, want containing %q", method, gotErr.Error(), wantErrSubstr)
-	}
-}
 
 // newTestGroupPermissions creates a test Permissions resource for a group.
 func newTestGroupPermissions(externalName, groupName string, permissions []string) *v1alpha1.Permissions {
@@ -194,7 +133,7 @@ func TestCreate(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				AddGroupFn: func(_ *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("add error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("add error")
 				},
 			},
 			args: args{
@@ -207,7 +146,7 @@ func TestCreate(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				AddUserFn: func(_ *sonar.PermissionsAddUserOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("add user error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("add user error")
 				},
 			},
 			args: args{
@@ -233,7 +172,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Create", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -251,7 +190,7 @@ func TestCreate(t *testing.T) {
 		p := newTestGroupPermissions("", "devs", []string{"scan"})
 		e := &external{client: &fake.MockPermissionsClient{
 			AddGroupFn: func(_ *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -271,7 +210,7 @@ func TestCreate(t *testing.T) {
 		p := newTestUserPermissions("", "alice", []string{"scan"})
 		e := &external{client: &fake.MockPermissionsClient{
 			AddUserFn: func(_ *sonar.PermissionsAddUserOptions) (*http.Response, error) {
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -295,7 +234,7 @@ func TestCreate(t *testing.T) {
 					t.Fatalf("Create() AddGroup unexpected projectKey %q", opt.ProjectKey)
 				}
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -324,7 +263,7 @@ func TestCreate(t *testing.T) {
 
 				added = append(added, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -378,7 +317,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				RemoveGroupFn: func(_ *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("remove error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("remove error")
 				},
 			},
 			args: func() args {
@@ -393,7 +332,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockPermissionsClient{
 				RemoveUserFn: func(_ *sonar.PermissionsRemoveUserOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("remove user error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("remove user error")
 				},
 			},
 			args: func() args {
@@ -413,7 +352,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Delete", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -442,7 +381,7 @@ func TestDelete(t *testing.T) {
 
 				removed = append(removed, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -473,7 +412,7 @@ func TestDelete(t *testing.T) {
 
 				removed = append(removed, opt.Permission)
 
-				return mockHTTPResponse(http.StatusOK), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -486,198 +425,6 @@ func TestDelete(t *testing.T) {
 			t.Fatalf("Delete() permissions removed mismatch (-want +got):\n%s", diff)
 		}
 	})
-}
-
-// TestDisconnect tests disconnecting a Permissions resource.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Fatalf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// TestConnectTrackUsageError tests Connect when tracking usage fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-	p := &v1alpha1.Permissions{
-		TypeMeta:   metav1.TypeMeta{APIVersion: v1alpha1.PermissionsGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.PermissionsKind},
-		ObjectMeta: metav1.ObjectMeta{Name: "test-perms", Namespace: "default", UID: types.UID("perms-uid")},
-		Spec: v1alpha1.PermissionsSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.PermissionsParameters{GroupName: new("devs"), Permissions: []string{"scan"}},
-		},
-	}
-
-	c := newController().Connector(kubeClient)
-
-	_, err = c.Connect(context.Background(), p)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError tests Connect when getting config fails.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-	p := &v1alpha1.Permissions{
-		TypeMeta:   metav1.TypeMeta{APIVersion: v1alpha1.PermissionsGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.PermissionsKind},
-		ObjectMeta: metav1.ObjectMeta{Name: "test-perms", Namespace: "default", UID: types.UID("perms-uid")},
-		Spec: v1alpha1.PermissionsSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.PermissionsParameters{GroupName: new("devs"), Permissions: []string{"scan"}},
-		},
-	}
-	p.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err = c.Connect(context.Background(), p)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess tests successful Connect.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "sonar-secret", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig, secret).Build()
-
-	p := &v1alpha1.Permissions{
-		TypeMeta:   metav1.TypeMeta{APIVersion: v1alpha1.PermissionsGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.PermissionsKind},
-		ObjectMeta: metav1.ObjectMeta{Name: "test-perms", Namespace: "default", UID: types.UID("perms-uid")},
-		Spec: v1alpha1.PermissionsSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.PermissionsParameters{GroupName: new("devs"), Permissions: []string{"scan"}},
-		},
-	}
-	p.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), p)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected non-nil external client")
-	}
-
-	if _, ok := got.(*external); !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
-	}
-}
-
-// TestSetupGatedRegistersPermissionsGVK tests SetupGated registers the
-// correct GVK.
-func TestSetupGatedRegistersPermissionsGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.PermissionsGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
 }
 
 // TestParseExternalName tests parsing external names.
@@ -806,4 +553,11 @@ func TestBuildExternalName(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

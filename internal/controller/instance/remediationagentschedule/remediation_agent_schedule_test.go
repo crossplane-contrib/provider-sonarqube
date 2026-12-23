@@ -23,33 +23,19 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // errBoom is the error returned by failing mocks.
 var errBoom = errors.New("boom")
-
-// mockGate records the callback registered on the feature gate.
-type mockGate struct{ callback func() }
-
-// Register records the callback.
-func (m *mockGate) Register(callback func(), _ ...schema.GroupVersionKind) { m.callback = callback }
-
-// Set does nothing.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool { return false }
 
 // response returns an HTTP response with the given status.
 func response(status int) *http.Response {
@@ -363,39 +349,9 @@ func TestDeleteNoop(t *testing.T) {
 	}
 }
 
-// TestConnect verifies ProviderConfig usage tracking errors.
-func TestConnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(): %v", err)
-	}
-
-	kube := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-	c := newController().Connector(kube)
-
-	// Without a ProviderConfig reference usage tracking fails.
-	_, err = c.Connect(context.Background(), newSchedule(nil))
-	if err == nil {
-		t.Error("Connect() must fail without a ProviderConfig reference")
-	}
-}
-
-// TestSetupGated verifies the controller registers behind the gate.
-func TestSetupGated(t *testing.T) {
-	t.Parallel()
-
-	gate := &mockGate{}
-
-	err := SetupGated(nil, helpers.Options{Options: controller.Options{Gate: gate}})
-	if err != nil {
-		t.Fatalf("SetupGated(): %v", err)
-	}
-
-	if gate.callback == nil {
-		t.Error("SetupGated() must register a callback")
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

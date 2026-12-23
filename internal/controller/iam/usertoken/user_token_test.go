@@ -30,33 +30,15 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
 // testTokenName is the token name used across controller tests.
 const testTokenName = "my-ci-token"
 
-// mockHTTPOK returns a 200 OK HTTP response for testing.
-func mockHTTPOK() *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK"}
-}
-
-// mockHTTPNoContent returns a 204 No Content HTTP response for testing.
-func mockHTTPNoContent() *http.Response {
-	return &http.Response{StatusCode: http.StatusNoContent, Status: "204 No Content"}
-}
-
 // errBoom is a generic test error.
 var errBoom = errors.New("boom")
-
-// errComparer compares errors by message string.
-var errComparer = cmp.Comparer(func(x, y error) bool {
-	if x == nil || y == nil {
-		return x == nil && y == nil
-	}
-
-	return x.Error() == y.Error()
-})
 
 // newToken builds a UserToken CR with the given external name.
 func newToken(name, externalName string) *v1alpha1.UserToken {
@@ -124,7 +106,7 @@ func TestObserve(t *testing.T) {
 				SearchFn: func(_ *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 					return &sonar.UserTokensSearch{
 						UserTokens: []sonar.UserToken{{Name: "other-token"}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
@@ -138,7 +120,7 @@ func TestObserve(t *testing.T) {
 						UserTokens: []sonar.UserToken{
 							{Name: testTokenName, Type: sonar.TokenTypeUserToken},
 						},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
@@ -159,7 +141,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Observe() error -want +got:\n%s", diff)
 			}
 
@@ -179,7 +161,7 @@ func TestObserveRenewalTriggered(t *testing.T) {
 			UserTokens: []sonar.UserToken{
 				{Name: testTokenName, Type: sonar.TokenTypeUserToken, IsExpired: true},
 			},
-		}, mockHTTPOK(), nil
+		}, controllertest.Response(http.StatusOK), nil
 	}
 
 	cases := map[string]struct {
@@ -252,7 +234,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.UserTokensGenerate{
 						Name:  testTokenName,
 						Token: "secret-token-value",
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newToken(testTokenName, "")},
@@ -274,7 +256,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Create() error -want +got:\n%s", diff)
 			}
 
@@ -334,7 +316,7 @@ func TestUpdate(t *testing.T) {
 		"GenerateAPIErrorAfterRevoke": {
 			client: &fake.MockUserTokensClient{
 				RevokeFn: func(_ *sonar.UserTokensRevokeOptions) (*http.Response, error) {
-					return mockHTTPNoContent(), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 				GenerateFn: func(_ *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
 					return nil, nil, errBoom
@@ -352,13 +334,13 @@ func TestUpdate(t *testing.T) {
 		"SuccessReturnsNewTokenInConnectionDetails": {
 			client: &fake.MockUserTokensClient{
 				RevokeFn: func(_ *sonar.UserTokensRevokeOptions) (*http.Response, error) {
-					return mockHTTPNoContent(), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 				GenerateFn: func(_ *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
 					return &sonar.UserTokensGenerate{
 						Name:  testTokenName,
 						Token: "new-secret-token-value",
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -382,7 +364,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Update() error -want +got:\n%s", diff)
 			}
 
@@ -432,7 +414,7 @@ func TestDelete(t *testing.T) {
 		"Success": {
 			client: &fake.MockUserTokensClient{
 				RevokeFn: func(_ *sonar.UserTokensRevokeOptions) (*http.Response, error) {
-					return mockHTTPNoContent(), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
@@ -447,7 +429,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Delete() error -want +got:\n%s", diff)
 			}
 
@@ -471,7 +453,7 @@ func TestCreatePassesCorrectOptions(t *testing.T) {
 		GenerateFn: func(opt *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
 			captured = opt
 
-			return &sonar.UserTokensGenerate{Name: testTokenName, Token: "t"}, mockHTTPOK(), nil
+			return &sonar.UserTokensGenerate{Name: testTokenName, Token: "t"}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -504,7 +486,7 @@ func TestDeletePassesExternalNameAsTokenName(t *testing.T) {
 		RevokeFn: func(opt *sonar.UserTokensRevokeOptions) (*http.Response, error) {
 			capturedName = opt.Name
 
-			return mockHTTPNoContent(), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}}
 
@@ -538,7 +520,7 @@ func TestObserveProactiveRenewal(t *testing.T) {
 					IsExpired:      false,
 				},
 			},
-		}, mockHTTPOK(), nil
+		}, controllertest.Response(http.StatusOK), nil
 	}
 
 	tok := withRenewalDays(newToken(testTokenName, testTokenName), 30)
@@ -578,7 +560,7 @@ func TestObserveComputesRenewAt(t *testing.T) {
 						ExpirationDate: expirationDate,
 					},
 				},
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -596,18 +578,6 @@ func TestObserveComputesRenewAt(t *testing.T) {
 	diff := tok.Status.AtProvider.RenewAt.Sub(expected)
 	if diff < -24*time.Hour || diff > 24*time.Hour {
 		t.Errorf("Observe() RenewAt = %v, want ~%v", tok.Status.AtProvider.RenewAt, expected)
-	}
-}
-
-// TestDisconnect verifies Disconnect is a no-op.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v, want nil", err)
 	}
 }
 
@@ -633,7 +603,7 @@ func TestCreateWithRenewalPeriod(t *testing.T) {
 			return &sonar.UserTokensGenerate{
 				Name:  testTokenName,
 				Token: "secret",
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -671,7 +641,7 @@ func TestCreateWithProjectAnalysisToken(t *testing.T) {
 			return &sonar.UserTokensGenerate{
 				Name:  testTokenName,
 				Token: "secret",
-			}, mockHTTPOK(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -704,10 +674,10 @@ func TestUpdateWithLogin(t *testing.T) {
 		RevokeFn: func(opt *sonar.UserTokensRevokeOptions) (*http.Response, error) {
 			capturedRevokeOpt = opt
 
-			return mockHTTPNoContent(), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 		GenerateFn: func(_ *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
-			return &sonar.UserTokensGenerate{Name: testTokenName, Token: "renewed-token"}, mockHTTPOK(), nil
+			return &sonar.UserTokensGenerate{Name: testTokenName, Token: "renewed-token"}, controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -748,7 +718,7 @@ func TestDeleteWithLogin(t *testing.T) {
 		RevokeFn: func(opt *sonar.UserTokensRevokeOptions) (*http.Response, error) {
 			capturedRevokeOpt = opt
 
-			return mockHTTPNoContent(), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}}
 
@@ -777,4 +747,11 @@ func TestDeleteWithLogin(t *testing.T) {
 	if capturedRevokeOpt.Login != testLoginUser {
 		t.Errorf("Delete() Revoke Login = %q, want %q", capturedRevokeOpt.Login, testLoginUser)
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

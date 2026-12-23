@@ -25,6 +25,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache/cachetest"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -42,7 +43,7 @@ func TestObserveAfterCreateFindsTemplate(t *testing.T) {
 		SearchFn: func(*sonar.PermissionsSearchTemplatesOptions) (*sonar.PermissionsSearchTemplates, *http.Response, error) {
 			searchCalls++
 
-			return &sonar.PermissionsSearchTemplates{PermissionTemplates: templates}, mockHTTPResponse(), nil
+			return &sonar.PermissionsSearchTemplates{PermissionTemplates: templates}, controllertest.Response(http.StatusOK), nil
 		},
 		CreateFn: func(opt *sonar.PermissionsCreateTemplateOptions) (*sonar.PermissionsCreateTemplate, *http.Response, error) {
 			createCalls++
@@ -50,13 +51,13 @@ func TestObserveAfterCreateFindsTemplate(t *testing.T) {
 			created := sonar.PermissionTemplate{ID: "id-" + opt.Name, Name: opt.Name}
 			templates = append(templates, created)
 
-			return &sonar.PermissionsCreateTemplate{PermissionTemplate: sonar.PermissionsTemplateBasic{ID: created.ID, Name: created.Name}}, mockHTTPResponse(), nil
+			return &sonar.PermissionsCreateTemplate{PermissionTemplate: sonar.PermissionsTemplateBasic{ID: created.ID, Name: created.Name}}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateGroupsFn: func(*sonar.PermissionsTemplateGroupsOptions) (*sonar.PermissionsTemplateGroups, *http.Response, error) {
-			return &sonar.PermissionsTemplateGroups{Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateGroups{Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 		TemplateUsersFn: func(*sonar.PermissionsTemplateUsersOptions) (*sonar.PermissionsTemplateUsers, *http.Response, error) {
-			return &sonar.PermissionsTemplateUsers{Paging: singlePage}, mockHTTPResponse(), nil
+			return &sonar.PermissionsTemplateUsers{Paging: singlePage}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	scoped := cachetest.NewScoped(t)
