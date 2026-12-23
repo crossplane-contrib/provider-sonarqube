@@ -37,7 +37,7 @@ spec:
       containers:
         - name: sonarqube
           # renovate: datasource=docker depName=sonarqube versioning=regex:^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:\.(?<build>\d+))?-enterprise$
-          image: docker.io/library/sonarqube:2026.6.0-enterprise@sha256:14d1f525ace7e7c82c3d90d460d8e252ed5023aa9a9078eb16b64c9b4149dd60
+          image: docker.io/library/sonarqube:2026.6.0-enterprise@sha256:0e075dd8489b9d00201da2938e314e38a6b6cd1b8d2bdf093aea6eb62d1e9f0f
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 9000
