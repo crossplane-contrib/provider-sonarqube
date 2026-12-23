@@ -18,6 +18,7 @@ package common
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
@@ -415,4 +416,66 @@ func findSubstring(s, substr string) bool {
 	}
 
 	return false
+}
+
+// TestGetSavedConnectionValue tests reading values of the connection secret.
+func TestGetSavedConnectionValue(t *testing.T) {
+	t.Parallel()
+
+	const (
+		namespace = "default"
+		saved     = "connection"
+	)
+
+	ref := func(name string) *xpv1.LocalSecretReference {
+		return &xpv1.LocalSecretReference{Name: name}
+	}
+
+	cases := map[string]struct {
+		ref     *xpv1.LocalSecretReference
+		key     string
+		getErr  error
+		want    string
+		wantErr string
+	}{
+		"Saved":         {ref: ref(saved), key: "token", want: "value"},
+		"NoReference":   {key: "token"},
+		"EmptyName":     {ref: ref(""), key: "token"},
+		"MissingSecret": {ref: ref("absent"), key: "token"},
+		"MissingKey":    {ref: ref(saved), key: "absent"},
+		"GetError":      {ref: ref(saved), key: "token", getErr: apierrors.NewServiceUnavailable("boom"), wantErr: ErrSecretGet},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			kube := fakeclient.NewClientBuilder().WithObjects(
+				&corev1.Secret{
+					ObjectMeta: metav1.ObjectMeta{Name: saved, Namespace: namespace},
+					Data:       map[string][]byte{"token": []byte("value")},
+				},
+			).WithInterceptorFuncs(interceptor.Funcs{
+				Get: func(ctx context.Context, kube client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if tc.getErr != nil {
+						return tc.getErr
+					}
+
+					return kube.Get(ctx, key, obj, opts...)
+				},
+			}).Build()
+
+			managedResource := &fake.ModernManaged{ObjectMeta: metav1.ObjectMeta{Namespace: namespace}}
+			managedResource.SetWriteConnectionSecretToReference(tc.ref)
+
+			got, err := GetSavedConnectionValue(context.Background(), kube, managedResource, tc.key)
+			if (err != nil) != (tc.wantErr != "") || (err != nil && !strings.Contains(err.Error(), tc.wantErr)) {
+				t.Fatalf("GetSavedConnectionValue() error = %v, want %q", err, tc.wantErr)
+			}
+
+			if got != tc.want {
+				t.Errorf("GetSavedConnectionValue() = %q, want %q", got, tc.want)
+			}
+		})
+	}
 }

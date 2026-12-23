@@ -20,7 +20,6 @@ package webhook
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 
@@ -228,19 +227,7 @@ func (c *external) readSecret(ctx context.Context, webhookCR *v1alpha1.Webhook) 
 // secret referenced in writeConnectionSecretToRef. Returns an empty
 // string (not an error) when the secret or the key is absent.
 func (c *external) getSavedSecret(ctx context.Context, webhookCR *v1alpha1.Webhook) (string, error) {
-	ref := webhookCR.GetWriteConnectionSecretToReference()
-	if ref == nil || ref.Name == "" {
-		return "", nil
-	}
+	value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, webhookCR, connectionDetailSecretKey)
 
-	val, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, webhookCR, ref, connectionDetailSecretKey)
-	if err != nil {
-		if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-			return "", nil
-		}
-
-		return "", errors.Wrap(err, "cannot get saved secret")
-	}
-
-	return ptr.Deref(val, ""), nil
+	return value, errors.Wrap(err, "cannot get saved secret")
 }

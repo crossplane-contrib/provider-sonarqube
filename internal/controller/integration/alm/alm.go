@@ -24,7 +24,6 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
-	"strings"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
@@ -273,25 +272,14 @@ func (c *external[T]) readCredentials(ctx context.Context, setting T) (credentia
 // of the resource. The ones that were never saved are empty.
 func (c *external[T]) readSavedCredentials(ctx context.Context, setting T) (credentialValues, error) {
 	values := credentialValues{}
-	ref := setting.GetWriteConnectionSecretToReference()
 
 	for _, cred := range c.kind.credentials(setting) {
-		values[cred.connectionKey] = ""
-
-		if ref == nil || ref.Name == "" {
-			continue
-		}
-
-		value, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, setting, ref, cred.connectionKey)
+		value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, setting, cred.connectionKey)
 		if err != nil {
-			if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-				continue
-			}
-
 			return nil, errors.Wrapf(err, "cannot get saved %s", cred.label)
 		}
 
-		values[cred.connectionKey] = ptr.Deref(value, "")
+		values[cred.connectionKey] = value
 	}
 
 	return values, nil
