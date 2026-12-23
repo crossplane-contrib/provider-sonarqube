@@ -28,108 +28,54 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
-)
-
-const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 )
 
 // SetupGated adds a controller that reconciles Project managed
 // resources with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Project controller"))
-		}
-	}, v1alpha1.ProjectGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Project managed resources.
-func Setup(mgr ctrl.Manager, o helpers.Options) error { //nolint:varnamelen // consistent with other controllers
-	name := managed.ControllerName(v1alpha1.ProjectGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, o,
-		managed.WithTypedExternalConnector[*v1alpha1.Project](&connector{
-			kube:  mgr.GetClient(),
-			usage: resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-		}),
-		helpers.WithSpecExternalName(mgr.GetClient(), func(mg *v1alpha1.Project) string {
-			return mg.Spec.ForProvider.Key
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, o, &v1alpha1.ProjectList{})
-	if err != nil {
-		return err
+// newController returns the description of the Project controller.
+func newController() generic.Controller[*v1alpha1.Project] {
+	return generic.Controller[*v1alpha1.Project]{
+		GVK:    v1alpha1.ProjectGroupVersionKind,
+		Object: &v1alpha1.Project{},
+		List:   &v1alpha1.ProjectList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Project] {
+			return &external{
+				projectsClient:              instance.NewProjectsClient(config),
+				projectLinksClient:          instance.NewProjectLinksClient(config),
+				projectBranchesClient:       instance.NewProjectBranchesClient(config),
+				projectNewCodePeriodsClient: instance.NewNewCodePeriodsClient(config),
+				qualityGatesClient:          instance.NewQualityGatesClient(config),
+				qualityProfilesClient:       instance.NewQualityProfilesClient(config),
+				projectTagsClient:           instance.NewProjectTagsClient(config),
+				almSettingsClient:           integration.NewALMSettingsClient(config),
+			}
+		},
+		Options: func(kube client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				helpers.WithSpecExternalName(kube, func(mg *v1alpha1.Project) string {
+					return mg.Spec.ForProvider.Key
+				}),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.ProjectGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(o.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Project{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, o.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube  client.Client
-	usage *resource.ProviderConfigUsageTracker
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, project *v1alpha1.Project) (managed.TypedExternalClient[*v1alpha1.Project], error) {
-	err := c.usage.Track(ctx, project)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, project)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{
-		projectsClient:              instance.NewProjectsClient(*config),
-		projectLinksClient:          instance.NewProjectLinksClient(*config),
-		projectBranchesClient:       instance.NewProjectBranchesClient(*config),
-		projectNewCodePeriodsClient: instance.NewNewCodePeriodsClient(*config),
-		qualityGatesClient:          instance.NewQualityGatesClient(*config),
-		qualityProfilesClient:       instance.NewQualityProfilesClient(*config),
-		projectTagsClient:           instance.NewProjectTagsClient(*config),
-		almSettingsClient:           integration.NewALMSettingsClient(*config),
-	}, nil
 }
 
 // external implements the ExternalClient interface for Project resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// projectsClient is used to interact with SonarQube Projects API
 	projectsClient instance.ProjectsClient
 	// projectLinksClient is used to interact with SonarQube Project Links API
@@ -272,9 +218,4 @@ func (c *external) Delete(ctx context.Context, project *v1alpha1.Project) (manag
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op for the Project external client.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }

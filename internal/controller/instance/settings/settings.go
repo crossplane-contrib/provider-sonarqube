@@ -26,102 +26,44 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
-)
-
-const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 )
 
 // SetupGated adds a controller that reconciles Settings managed resources
 // with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Settings controller"))
-		}
-	}, v1alpha1.SettingsGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Settings managed resources.
-func Setup(mgr ctrl.Manager, opts helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.SettingsGroupKind)
-
-	reconcilerOpts := helpers.ReconcilerOptions(mgr, name, opts,
-		managed.WithTypedExternalConnector[*v1alpha1.Settings](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: instance.NewSettingsClient,
-		}),
-		managed.WithDeterministicExternalName(true),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, opts, &v1alpha1.SettingsList{})
-	if err != nil {
-		return err
+// newController returns the description of the Settings controller.
+func newController() generic.Controller[*v1alpha1.Settings] {
+	return generic.Controller[*v1alpha1.Settings]{
+		GVK:    v1alpha1.SettingsGroupVersionKind,
+		Object: &v1alpha1.Settings{},
+		List:   &v1alpha1.SettingsList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Settings] {
+			return &external{settingsClient: instance.NewSettingsClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				managed.WithDeterministicExternalName(true),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.SettingsGroupVersionKind), reconcilerOpts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(opts.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Settings{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, opts.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) instance.SettingsClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, settings *v1alpha1.Settings) (managed.TypedExternalClient[*v1alpha1.Settings], error) {
-	err := c.usage.Track(ctx, settings)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, settings)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{settingsClient: svc}, nil
 }
 
 // external implements the managed.TypedExternalClient interface for Settings
 // resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// settingsClient is used to interact with SonarQube Settings API
 	settingsClient instance.SettingsClient
 }
@@ -225,13 +167,6 @@ func (c *external) Delete(ctx context.Context, settings *v1alpha1.Settings) (man
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is called when the external resource is disconnected from the
-// provider. Since SonarQube settings cannot be deleted,
-// there is no cleanup to perform, so this method simply returns nil.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
 
 // updateOutOfDateSettings updates settings that are out of date by comparing

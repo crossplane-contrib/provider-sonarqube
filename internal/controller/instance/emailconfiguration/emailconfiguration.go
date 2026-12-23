@@ -24,9 +24,7 @@ import (
 	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
@@ -34,17 +32,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errGetConfiguration indicates the email configuration get call failed.
 	errGetConfiguration = "cannot get email configuration"
 	// errSearchConfigurations indicates the email configuration search call
@@ -95,82 +89,35 @@ const (
 // SetupGated adds a controller that reconciles EmailConfiguration managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup EmailConfiguration controller"))
-		}
-	}, v1alpha1.EmailConfigurationGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles EmailConfiguration managed
-// resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.EmailConfigurationGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		// No initializer: the default one would use the resource name as the
-		// external name, and a resource named like the configuration ID would
-		// take over an existing configuration.
-		managed.WithInitializers(),
-		managed.WithTypedExternalConnector[*v1alpha1.EmailConfiguration](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: instance.NewEmailConfigurationsClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.EmailConfigurationList{})
-	if err != nil {
-		return err
+// newController returns the description of the EmailConfiguration
+// controller.
+func newController() generic.Controller[*v1alpha1.EmailConfiguration] {
+	return generic.Controller[*v1alpha1.EmailConfiguration]{
+		GVK:    v1alpha1.EmailConfigurationGroupVersionKind,
+		Object: &v1alpha1.EmailConfiguration{},
+		List:   &v1alpha1.EmailConfigurationList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.EmailConfiguration] {
+			return &external{kubeClient: kube, client: instance.NewEmailConfigurationsClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				// No initializer: the default one would use the resource name as the
+				// external name, and a resource named like the configuration ID would
+				// take over an existing configuration.
+				managed.WithInitializers(),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.EmailConfigurationGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.EmailConfiguration{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) instance.EmailConfigurationsClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, configuration *v1alpha1.EmailConfiguration) (managed.TypedExternalClient[*v1alpha1.EmailConfiguration], error) {
-	err := c.usage.Track(ctx, configuration)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, configuration)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{kubeClient: c.kube, client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for EmailConfiguration
 // resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kubeClient client.Client
 	client     instance.EmailConfigurationsClient
 }
@@ -330,11 +277,6 @@ func (c *external) Delete(ctx context.Context, configuration *v1alpha1.EmailConf
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // readCredentials reads the credentials of the selected authentication method

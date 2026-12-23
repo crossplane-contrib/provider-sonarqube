@@ -22,9 +22,7 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
@@ -32,17 +30,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	instance "github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errGetLicense indicates the SonarQube license could not be retrieved.
 	errGetLicense = "cannot get SonarQube license"
 	// errSetLicense indicates the SonarQube license could not be set.
@@ -64,81 +58,34 @@ const (
 
 // SetupGated adds a controller that reconciles License resources,
 // registered behind a gate so it only runs when the gate is opened.
-func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.LicenseGroupKind)
-
-	opts.Gate.Register(func() {
-		err := Setup(mgr, opts, name)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup License controller"))
-		}
-	}, v1alpha1.LicenseGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles License resources.
-func Setup(mgr ctrl.Manager, opts helpers.Options, name string) error {
-	options := helpers.ReconcilerOptions(mgr, name, opts,
-		managed.WithTypedExternalConnector[*v1alpha1.License](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: instance.NewLicensesClient,
-		}),
-		managed.WithDeterministicExternalName(true),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, opts, &v1alpha1.LicenseList{})
-	if err != nil {
-		return err
+// newController returns the description of the License controller.
+func newController() generic.Controller[*v1alpha1.License] {
+	return generic.Controller[*v1alpha1.License]{
+		GVK:    v1alpha1.LicenseGroupVersionKind,
+		Object: &v1alpha1.License{},
+		List:   &v1alpha1.LicenseList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.License] {
+			return &external{
+				kube:   kube,
+				client: instance.NewLicensesClient(config),
+			}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				managed.WithDeterministicExternalName(true),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.LicenseGroupVersionKind), options...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(opts.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.License{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, opts.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) instance.LicensesClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, license *v1alpha1.License) (managed.TypedExternalClient[*v1alpha1.License], error) {
-	err := c.usage.Track(ctx, license)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, license)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{
-		kube:   c.kube,
-		client: c.newServiceFn(*config),
-	}, nil
 }
 
 // external implements the ExternalClient interface for License resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kube   client.Client
 	client instance.LicensesClient
 }
@@ -203,9 +150,4 @@ func (c *external) Delete(ctx context.Context, license *v1alpha1.License) (manag
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }

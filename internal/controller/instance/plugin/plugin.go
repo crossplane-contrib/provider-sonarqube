@@ -22,27 +22,20 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
-
 	// errObservePlugin indicates plugin observation from SonarQube failed.
 	errObservePlugin = "cannot observe SonarQube Plugin"
 	// errInstallPlugin indicates plugin installation in SonarQube failed.
@@ -59,79 +52,33 @@ const (
 
 // SetupGated adds a controller that reconciles Plugin managed resources
 // with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Plugin controller"))
-		}
-	}, v1alpha1.PluginGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Plugin managed resources.
-func Setup(mgr ctrl.Manager, opts helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.PluginGroupKind)
-
-	options := helpers.ReconcilerOptions(mgr, name, opts,
-		managed.WithTypedExternalConnector[*v1alpha1.Plugin](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: instance.NewPluginsClient,
-		}),
-		helpers.WithSpecExternalName(mgr.GetClient(), func(mg *v1alpha1.Plugin) string {
-			return mg.Spec.ForProvider.Key
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, opts, &v1alpha1.PluginList{})
-	if err != nil {
-		return err
+// newController returns the description of the Plugin controller.
+func newController() generic.Controller[*v1alpha1.Plugin] {
+	return generic.Controller[*v1alpha1.Plugin]{
+		GVK:    v1alpha1.PluginGroupVersionKind,
+		Object: &v1alpha1.Plugin{},
+		List:   &v1alpha1.PluginList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Plugin] {
+			return &external{client: instance.NewPluginsClient(config)}
+		},
+		Options: func(kube client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				helpers.WithSpecExternalName(kube, func(mg *v1alpha1.Plugin) string {
+					return mg.Spec.ForProvider.Key
+				}),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.PluginGroupVersionKind), options...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(opts.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Plugin{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, opts.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) instance.PluginsClient
-}
-
-// Connect produces an ExternalClient by tracking ProviderConfig usage,
-// retrieving credentials, and constructing a SonarQube plugins client.
-func (c *connector) Connect(ctx context.Context, managedPlugin *v1alpha1.Plugin) (managed.TypedExternalClient[*v1alpha1.Plugin], error) {
-	err := c.usage.Track(ctx, managedPlugin)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, managedPlugin)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{client: svc}, nil
 }
 
 // external implements the ExternalClient interface for Plugin resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// client interacts with the SonarQube Plugins API.
 	client instance.PluginsClient
 }
@@ -220,11 +167,6 @@ func (c *external) Delete(ctx context.Context, managedPlugin *v1alpha1.Plugin) (
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
 
 // cancelPendingInstall cancels the pending installation of the plugin with
