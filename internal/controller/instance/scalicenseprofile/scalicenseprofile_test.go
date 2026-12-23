@@ -19,28 +19,19 @@ package scalicenseprofile
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // Unlike many Kubernetes projects Crossplane does not use third party testing
@@ -58,46 +49,8 @@ const (
 	testProfileName = "Strict"
 )
 
-// mockGate is a minimal implementation of the feature gate used by SetupGated.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
 // errBoom is a generic test error.
 var errBoom = errors.New("boom")
-
-// errComparer compares errors by their message string.
-var errComparer = cmp.Comparer(func(x, y error) bool {
-	if x == nil || y == nil {
-		return x == nil && y == nil
-	}
-
-	return x.Error() == y.Error()
-})
-
-// mockHTTPOK returns a minimal 200 OK HTTP response for testing.
-func mockHTTPOK() *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK"}
-}
-
-// mockHTTPNotFound returns a minimal 404 response for testing.
-func mockHTTPNotFound() *http.Response {
-	return &http.Response{StatusCode: http.StatusNotFound, Status: "404 Not Found"}
-}
 
 // newProfile builds a SCALicenseProfile resource with the given external
 // name, modified by the optional modifiers.
@@ -131,7 +84,7 @@ func listProfiles(_ *sonar.ScaLicenseProfileListOptions) (*sonar.ScaLicenseProfi
 	return &sonar.ScaLicenseProfileIndex{LicenseProfiles: []sonar.ScaLicenseProfile{
 		{Id: "other", Name: "Other", Default: true},
 		{Id: testProfileID, Name: testProfileName},
-	}}, mockHTTPOK(), nil
+	}}, controllertest.Response(http.StatusOK), nil
 }
 
 // getProfile returns the details of the test profile.
@@ -146,7 +99,7 @@ func getProfile(_ *sonar.ScaLicenseProfileGetOptions) (*sonar.ScaLicenseProfileD
 			{Id: "l1", SpdxLicenseId: "MIT", Category: "PERMISSIVE_STANDARD", Policy: "ALLOW"},
 			{Id: "l2", SpdxLicenseId: "GPL-3.0-only", Category: "COPYLEFT_STRONG", Policy: "DENY"},
 		},
-	}, mockHTTPOK(), nil
+	}, controllertest.Response(http.StatusOK), nil
 }
 
 // listAssignedProjects returns proj-a as the only assigned project.
@@ -154,7 +107,7 @@ func listAssignedProjects(_ *sonar.ScaLicenseProfileAssignableProjectsOptions) (
 	return &sonar.ScaLicenseProfileAssignableProjectsResponse{
 		AssignableProjects: []sonar.ScaLicenseProfileAssignableProject{{ProjectKey: "proj-a", AssignedToLicenseProfile: true}},
 		Page:               sonar.PageResponseV2{PageIndex: 1, PageSize: 500, Total: 1},
-	}, mockHTTPOK(), nil
+	}, controllertest.Response(http.StatusOK), nil
 }
 
 // observingClient returns a client serving the test profile.
@@ -163,171 +116,6 @@ func observingClient() *fake.MockSCALicenseProfilesClient {
 		ListLicenseProfilesFn:                  listProfiles,
 		GetLicenseProfileFn:                    getProfile,
 		ListLicenseProfileAssignableProjectsFn: listAssignedProjects,
-	}
-}
-
-// newProfileResource returns a SCALicenseProfile suitable for Connect tests.
-func newProfileResource(name string) *v1alpha1.SCALicenseProfile {
-	return &v1alpha1.SCALicenseProfile{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: v1alpha1.SCALicenseProfileGroupVersionKind.GroupVersion().String(),
-			Kind:       v1alpha1.SCALicenseProfileKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			UID:       types.UID(name + "-uid"),
-		},
-		Spec: v1alpha1.SCALicenseProfileSpec{
-			ForProvider: v1alpha1.SCALicenseProfileParameters{Name: testProfileName},
-		},
-	}
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// TestSetupGatedRegistersSCALicenseProfileGVK verifies SetupGated registers
-// the SCALicenseProfile GVK.
-func TestSetupGatedRegistersSCALicenseProfileGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered || g.callback == nil {
-		t.Fatal("SetupGated() expected Gate.Register to be called with a callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.SCALicenseProfileGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackCoverage verifies the callback body executes when
-// called. The callback panics because mgr is nil; the panic is recovered so
-// the test completes.
-func TestSetupGatedCallbackCoverage(t *testing.T) {
-	t.Parallel()
-
-	defer func() { _ = recover() }()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	_ = SetupGated(nil, o)
-
-	g.callback()
-}
-
-// TestConnect tests the Connect method.
-func TestConnect(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "sonar-secret", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	cases := map[string]struct {
-		mg      *v1alpha1.SCALicenseProfile
-		objects []runtime.Object
-		pcRef   *xpv1.ProviderConfigReference
-		wantErr string
-	}{
-		"TrackUsageError": {
-			mg:      newProfileResource("test-sca-license-profile"),
-			wantErr: generic.ErrTrackPCUsage,
-		},
-		"GetConfigError": {
-			mg:      newProfileResource("test-sca-license-profile"),
-			pcRef:   &xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"},
-			wantErr: generic.ErrGetPC,
-		},
-		"Success": {
-			mg:      newProfileResource("test-sca-license-profile"),
-			objects: []runtime.Object{providerConfig, secret},
-			pcRef:   &xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"},
-		},
-	}
-
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithRuntimeObjects(tc.objects...).Build()
-
-			if tc.pcRef != nil {
-				tc.mg.SetProviderConfigReference(tc.pcRef)
-			}
-
-			c := newController().Connector(kubeClient)
-
-			got, err := c.Connect(context.Background(), tc.mg)
-			if tc.wantErr != "" {
-				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
-					t.Fatalf("Connect() error = %v, want to contain %q", err, tc.wantErr)
-				}
-
-				return
-			}
-
-			if err != nil {
-				t.Fatalf("Connect() unexpected error: %v", err)
-			}
-
-			if _, ok := got.(*external); !ok {
-				t.Fatalf("Connect() returned %T, want *external", got)
-			}
-		})
 	}
 }
 
@@ -356,7 +144,7 @@ func TestObserve(t *testing.T) {
 		"ListAPIError": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.ListLicenseProfilesFn = func(_ *sonar.ScaLicenseProfileListOptions) (*sonar.ScaLicenseProfileIndex, *http.Response, error) {
-					return nil, mockHTTPNotFound(), errBoom
+					return nil, controllertest.Response(http.StatusNotFound), errBoom
 				}
 			}),
 			mg:  newProfile(testProfileID),
@@ -365,7 +153,7 @@ func TestObserve(t *testing.T) {
 		"ListNilResultReturnsNotExists": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.ListLicenseProfilesFn = func(_ *sonar.ScaLicenseProfileListOptions) (*sonar.ScaLicenseProfileIndex, *http.Response, error) {
-					return nil, mockHTTPOK(), nil
+					return nil, controllertest.Response(http.StatusOK), nil
 				}
 			}),
 			mg:   newProfile(testProfileID),
@@ -383,7 +171,7 @@ func TestObserve(t *testing.T) {
 		"GetNotFoundReturnsNotExists": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.GetLicenseProfileFn = func(_ *sonar.ScaLicenseProfileGetOptions) (*sonar.ScaLicenseProfileDetails, *http.Response, error) {
-					return nil, mockHTTPNotFound(), errBoom
+					return nil, controllertest.Response(http.StatusNotFound), errBoom
 				}
 			}),
 			mg:   newProfile(testProfileID),
@@ -392,7 +180,7 @@ func TestObserve(t *testing.T) {
 		"GetNilResultReturnsNotExists": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.GetLicenseProfileFn = func(_ *sonar.ScaLicenseProfileGetOptions) (*sonar.ScaLicenseProfileDetails, *http.Response, error) {
-					return nil, mockHTTPOK(), nil
+					return nil, controllertest.Response(http.StatusOK), nil
 				}
 			}),
 			mg:   newProfile(testProfileID),
@@ -401,7 +189,7 @@ func TestObserve(t *testing.T) {
 		"GetAPIError": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.GetLicenseProfileFn = func(_ *sonar.ScaLicenseProfileGetOptions) (*sonar.ScaLicenseProfileDetails, *http.Response, error) {
-					return nil, mockHTTPOK(), errBoom
+					return nil, controllertest.Response(http.StatusOK), errBoom
 				}
 			}),
 			mg:  newProfile(testProfileID),
@@ -410,7 +198,7 @@ func TestObserve(t *testing.T) {
 		"ProjectsAPIError": {
 			client: withClient(func(c *fake.MockSCALicenseProfilesClient) {
 				c.ListLicenseProfileAssignableProjectsFn = func(_ *sonar.ScaLicenseProfileAssignableProjectsOptions) (*sonar.ScaLicenseProfileAssignableProjectsResponse, *http.Response, error) {
-					return nil, mockHTTPOK(), errBoom
+					return nil, controllertest.Response(http.StatusOK), errBoom
 				}
 			}),
 			mg:  newProfile(testProfileID),
@@ -464,7 +252,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 
 			got, err := e.Observe(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("Observe() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -525,10 +313,10 @@ func TestCreate(t *testing.T) {
 			client: &fake.MockSCALicenseProfilesClient{
 				CreateLicenseProfileFn: func(body *sonar.ScaLicenseProfileCreateRequest) (*sonar.ScaLicenseProfile, *http.Response, error) {
 					if body.Name != testProfileName || body.Organization != "default-organization" || !body.Default {
-						return nil, mockHTTPOK(), errors.Errorf("unexpected create request %+v", body)
+						return nil, controllertest.Response(http.StatusOK), errors.Errorf("unexpected create request %+v", body)
 					}
 
-					return &sonar.ScaLicenseProfile{Id: testProfileID, Name: body.Name}, mockHTTPOK(), nil
+					return &sonar.ScaLicenseProfile{Id: testProfileID, Name: body.Name}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:               newProfile("test-sca-license-profile", func(p *v1alpha1.SCALicenseProfileParameters) { p.Default = new(true) }),
@@ -537,7 +325,7 @@ func TestCreate(t *testing.T) {
 		"APIError": {
 			client: &fake.MockSCALicenseProfilesClient{
 				CreateLicenseProfileFn: func(_ *sonar.ScaLicenseProfileCreateRequest) (*sonar.ScaLicenseProfile, *http.Response, error) {
-					return nil, mockHTTPOK(), errBoom
+					return nil, controllertest.Response(http.StatusOK), errBoom
 				},
 			},
 			mg:               newProfile("test-sca-license-profile"),
@@ -547,7 +335,7 @@ func TestCreate(t *testing.T) {
 		"NoIdentifier": {
 			client: &fake.MockSCALicenseProfilesClient{
 				CreateLicenseProfileFn: func(_ *sonar.ScaLicenseProfileCreateRequest) (*sonar.ScaLicenseProfile, *http.Response, error) {
-					return &sonar.ScaLicenseProfile{}, mockHTTPOK(), nil
+					return &sonar.ScaLicenseProfile{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:               newProfile("test-sca-license-profile"),
@@ -563,7 +351,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 
 			got, err := e.Create(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("Create() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -604,31 +392,31 @@ func recordingClient(calls *updateCalls, failing string) *fake.MockSCALicensePro
 		UpdateLicenseProfileFn: func(key string, body *sonar.ScaLicenseProfileUpdateRequest) (*sonar.ScaLicenseProfile, *http.Response, error) {
 			calls.settings = append(calls.settings, body)
 
-			return &sonar.ScaLicenseProfile{Id: key}, mockHTTPOK(), fail("settings")
+			return &sonar.ScaLicenseProfile{Id: key}, controllertest.Response(http.StatusOK), fail("settings")
 		},
 		UpdateLicenseProfileCategoryFn: func(opt *sonar.ScaLicenseProfileCategoryOptions, body *sonar.ScaLicenseProfileCategoryUpdateRequest) (*sonar.ScaLicenseProfileCategory, *http.Response, error) {
 			calls.categories = append(calls.categories, opt.LicenseProfileKey+"/"+opt.CategoryKey+"="+body.Policy)
 
-			return &sonar.ScaLicenseProfileCategory{}, mockHTTPOK(), fail("category")
+			return &sonar.ScaLicenseProfileCategory{}, controllertest.Response(http.StatusOK), fail("category")
 		},
 		UpdateLicenseProfileLicenseFn: func(opt *sonar.ScaLicenseProfileLicenseOptions, body *sonar.ScaLicensePolicyLicenseUpdateRequest) (*sonar.ScaLicensePolicyLicense, *http.Response, error) {
 			calls.licenses = append(calls.licenses, opt.LicenseProfileKey+"/"+opt.LicensePolicyId+"="+body.Policy)
 
-			return &sonar.ScaLicensePolicyLicense{}, mockHTTPOK(), fail("license")
+			return &sonar.ScaLicensePolicyLicense{}, controllertest.Response(http.StatusOK), fail("license")
 		},
 		AssignLicenseProfileProjectFn: func(body *sonar.ScaLicenseProfileAssignmentRequest) (*sonar.ScaLicenseProfile, *http.Response, error) {
 			calls.assigned = append(calls.assigned, body.LicenseProfileId+"/"+body.ProjectKey)
 
-			return &sonar.ScaLicenseProfile{}, mockHTTPOK(), fail("assign")
+			return &sonar.ScaLicenseProfile{}, controllertest.Response(http.StatusOK), fail("assign")
 		},
 		DeleteLicenseProfileAssignmentFn: func(opt *sonar.ScaLicenseProfileAssignmentDeleteOptions) (*http.Response, error) {
 			calls.unassigned = append(calls.unassigned, opt.ProjectKey)
 
 			if failing == "unassign-not-found" {
-				return mockHTTPNotFound(), errBoom
+				return controllertest.Response(http.StatusNotFound), errBoom
 			}
 
-			return mockHTTPOK(), fail("unassign")
+			return controllertest.Response(http.StatusOK), fail("unassign")
 		},
 	}
 }
@@ -806,7 +594,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: recordingClient(calls, tc.failing)}
 
 			got, err := e.Update(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("Update() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -845,7 +633,7 @@ func TestDelete(t *testing.T) {
 		"NotFoundIsIgnored": {
 			client: &fake.MockSCALicenseProfilesClient{
 				DeleteLicenseProfileFn: func(_ *sonar.ScaLicenseProfileGetOptions) (*http.Response, error) {
-					return mockHTTPNotFound(), errBoom //nolint:nilnil // SonarQube returns the 404 response alongside the error
+					return controllertest.Response(http.StatusNotFound), errBoom //nolint:nilnil // SonarQube returns the 404 response alongside the error
 				},
 			},
 			mg:      newProfile(testProfileID),
@@ -854,7 +642,7 @@ func TestDelete(t *testing.T) {
 		"APIError": {
 			client: &fake.MockSCALicenseProfilesClient{
 				DeleteLicenseProfileFn: func(_ *sonar.ScaLicenseProfileGetOptions) (*http.Response, error) {
-					return mockHTTPOK(), errBoom //nolint:nilnil // SonarQube returns the response alongside the error
+					return controllertest.Response(http.StatusOK), errBoom //nolint:nilnil // SonarQube returns the response alongside the error
 				},
 			},
 			mg:      newProfile(testProfileID),
@@ -887,7 +675,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Delete(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("Delete() error mismatch (-want +got):\n%s", diff)
 			}
 
@@ -902,14 +690,9 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() unexpected error: %v", err)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

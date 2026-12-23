@@ -20,29 +20,22 @@ import (
 	"context"
 	stderrors "errors"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // Unlike many Kubernetes projects Crossplane does not use third party testing
@@ -88,14 +81,6 @@ const (
 	// under test.
 	testResourceNamespace = "default"
 )
-
-// mockHTTPResponse creates a minimal mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Body:       http.NoBody,
-	}
-}
 
 // errComparer compares error messages for testing.
 func errComparer(a, b error) bool {
@@ -159,7 +144,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 					return nil, nil, err
 				}
 
-				return &sonar.CleanCodePolicyMode{Mode: f.mode}, mockHTTPResponse(), nil
+				return &sonar.CleanCodePolicyMode{Mode: f.mode}, controllertest.Response(http.StatusOK), nil
 			},
 			UpdateModeFn: func(opt *sonar.CleanCodePolicyUpdateModeOptions) (*sonar.CleanCodePolicyMode, *http.Response, error) {
 				err := f.record(callUpdateMode)
@@ -169,7 +154,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.mode = opt.Mode
 
-				return &sonar.CleanCodePolicyMode{Mode: f.mode, Modified: true}, mockHTTPResponse(), nil
+				return &sonar.CleanCodePolicyMode{Mode: f.mode, Modified: true}, controllertest.Response(http.StatusOK), nil
 			},
 		},
 		Projects: &fake.MockDefaultProjectVisibilityClient{
@@ -181,7 +166,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.visibility = &opt.ProjectVisibility
 
-				return mockHTTPResponse(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		},
 		Settings: &fake.MockSettingsClient{
@@ -196,7 +181,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 					values.Settings = []sonar.SettingValue{{Key: instance.DefaultProjectVisibilitySettingKey, Value: *f.visibility}}
 				}
 
-				return values, mockHTTPResponse(), nil
+				return values, controllertest.Response(http.StatusOK), nil
 			},
 		},
 		ComputeEngine: &fake.MockComputeEngineWorkerCountClient{
@@ -206,7 +191,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 					return nil, nil, err
 				}
 
-				return &sonar.CeWorkerCount{Value: f.workerCount, CanSetWorkerCount: true}, mockHTTPResponse(), nil
+				return &sonar.CeWorkerCount{Value: f.workerCount, CanSetWorkerCount: true}, controllertest.Response(http.StatusOK), nil
 			},
 			SetWorkerCountFn: func(opt *sonar.CeSetWorkerCountOptions) (*http.Response, error) {
 				err := f.record(callSetWorkerCount)
@@ -216,7 +201,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.workerCount = opt.Count
 
-				return mockHTTPResponse(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		},
 		SCIM: &fake.MockSCIMManagementClient{
@@ -226,7 +211,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 					return nil, nil, err
 				}
 
-				return &sonar.ScimManagementStatus{Enabled: f.scim}, mockHTTPResponse(), nil
+				return &sonar.ScimManagementStatus{Enabled: f.scim}, controllertest.Response(http.StatusOK), nil
 			},
 			EnableFn: func() (*http.Response, error) {
 				err := f.record(callSCIMEnable)
@@ -236,7 +221,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.scim = true
 
-				return mockHTTPResponse(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 			DisableFn: func() (*http.Response, error) {
 				err := f.record(callSCIMDisable)
@@ -246,7 +231,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.scim = false
 
-				return mockHTTPResponse(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		},
 		SCA: &fake.MockSCAEnablementClient{
@@ -256,7 +241,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 					return nil, nil, err
 				}
 
-				return &sonar.ScaFeatureEnablement{Enablement: f.sca}, mockHTTPResponse(), nil
+				return &sonar.ScaFeatureEnablement{Enablement: f.sca}, controllertest.Response(http.StatusOK), nil
 			},
 			SetEnablementFn: func(opt *sonar.ScaSetEnablementOptions) (*sonar.ScaFeatureEnablement, *http.Response, error) {
 				err := f.record(callSetSCAEnablement)
@@ -266,7 +251,7 @@ func (f *fakeSonarQube) clients() instance.InstanceConfigurationClients {
 
 				f.sca = opt.Enablement
 
-				return &sonar.ScaFeatureEnablement{Enablement: f.sca}, mockHTTPResponse(), nil
+				return &sonar.ScaFeatureEnablement{Enablement: f.sca}, controllertest.Response(http.StatusOK), nil
 			},
 		},
 	}
@@ -760,204 +745,24 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	err := newExternal(newFakeSonarQube()).Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() returned unexpected error: %v", err)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }
 
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// TestConnectTrackUsageError verifies Connect returns an error when
-// usage tracking fails.
-func TestConnectTrackUsageError(t *testing.T) {
+// TestNewExternalManagesEveryOption tests that the external client manages all
+// the options.
+func TestNewExternalManagesEveryOption(t *testing.T) {
 	t.Parallel()
 
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	mg := newInstanceConfiguration(allParameters())
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), mg)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError verifies Connect returns an error when
-// the ProviderConfig is missing.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	mg := newInstanceConfiguration(allParameters())
-	mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), mg)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess verifies Connect returns a valid ExternalClient
-// managing every option on success.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: testResourceNamespace},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{
-							Name:      "sonar-secret",
-							Namespace: testResourceNamespace,
-						},
-						Key: "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: testResourceNamespace},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, secret).Build()
-	mg := newInstanceConfiguration(allParameters())
-	mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), mg)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	ext, ok := got.(*external)
+	ext, ok := newController().NewExternal(nil, common.Config{BaseURL: "http://localhost:9000", AuthType: common.PersonalAccessToken}).(*external)
 	if !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
+		t.Fatal("NewExternal() did not return an *external")
 	}
 
 	if len(ext.options) != len(options) {
-		t.Errorf("Connect() external manages %d options, want %d", len(ext.options), len(options))
+		t.Errorf("NewExternal() manages %d options, want %d", len(ext.options), len(options))
 	}
-}
-
-// TestSetupGatedRegistersInstanceConfigurationGVK verifies SetupGated
-// registers the InstanceConfiguration GVK.
-func TestSetupGatedRegistersInstanceConfigurationGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.InstanceConfigurationGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackPanicsWhenSetupFails tests that the SetupGated
-// callback panics when the underlying Setup call fails.
-func TestSetupGatedCallbackPanicsWhenSetupFails(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected callback to be registered")
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
 }

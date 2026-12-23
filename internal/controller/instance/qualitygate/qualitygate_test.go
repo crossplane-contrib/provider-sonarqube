@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -47,14 +48,6 @@ const (
 //
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
-
-// mockHTTPResponse returns a mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Status:     "200 OK",
-	}
-}
 
 // TestObserve tests the Observe method.
 func TestObserve(t *testing.T) {
@@ -388,7 +381,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("expected SonarQube gate name but got: " + opt.Name)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -494,7 +487,7 @@ func TestUpdate(t *testing.T) {
 		"SetAsDefaultWhenRequested": {
 			client: &fake.MockQualityGatesClient{
 				SetDefaultFn: func(opt *sonar.QualitygatesSetDefaultOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -630,7 +623,7 @@ func TestUpdateAiCodeAssurance(t *testing.T) {
 						return nil, tc.apiErr
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			}}
 
@@ -700,7 +693,7 @@ func TestDelete(t *testing.T) {
 						return nil, errors.New("expected external name 'my-sonar-gate' but got: " + opt.Name)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -764,18 +757,6 @@ func TestDelete(t *testing.T) {
 				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
 			}
 		})
-	}
-}
-
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v, want nil", err)
 	}
 }
 
@@ -1089,7 +1070,7 @@ func TestUpdateWithConditions(t *testing.T) {
 						return nil, errors.New("expected to delete orphan-id")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -1477,4 +1458,11 @@ func TestObserveWithConditions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

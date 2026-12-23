@@ -20,43 +20,17 @@ import (
 	"context"
 	"net/http"
 	"reflect"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	callback func()
-	gvks     []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface (no-op for tests).
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
 
 // newTestConfiguration returns an AICodeFixConfiguration enabling AI
 // CodeFix for the given projects.
@@ -86,20 +60,6 @@ func enablementClient(enablement string, projects []string, sent **sonar.FixSugg
 
 			return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
 		},
-	}
-}
-
-// checkError verifies that an error matches (or does not match) expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	switch {
-	case wantErrSubstr == "" && gotErr != nil:
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-	case wantErrSubstr != "" && gotErr == nil:
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-	case wantErrSubstr != "" && !strings.Contains(gotErr.Error(), wantErrSubstr):
-		t.Errorf("%s() error = %q, want substring %q", method, gotErr.Error(), wantErrSubstr)
 	}
 }
 
@@ -148,7 +108,7 @@ func TestObserve(t *testing.T) {
 			}
 
 			got, err := (&external{client: tc.client}).Observe(context.Background(), mg)
-			checkError(t, "Observe", tc.wantErr, err)
+			controllertest.CheckError(t, "Observe", tc.wantErr, err)
 
 			if got.ResourceExists != tc.wantExists || got.ResourceUpToDate != tc.wantUpToDate {
 				t.Errorf("Observe() = exists %v, upToDate %v, want %v, %v", got.ResourceExists, got.ResourceUpToDate, tc.wantExists, tc.wantUpToDate)
@@ -196,13 +156,13 @@ func TestWriteErrors(t *testing.T) {
 	}}
 
 	_, err := e.Create(context.Background(), newTestConfiguration())
-	checkError(t, "Create", errSetEnablement, err)
+	controllertest.CheckError(t, "Create", errSetEnablement, err)
 
 	_, err = e.Update(context.Background(), newTestConfiguration())
-	checkError(t, "Update", errSetEnablement, err)
+	controllertest.CheckError(t, "Update", errSetEnablement, err)
 
 	_, err = e.Delete(context.Background(), newTestConfiguration())
-	checkError(t, "Delete", errDisable, err)
+	controllertest.CheckError(t, "Delete", errDisable, err)
 
 	err = e.Disconnect(context.Background())
 	if err != nil {
@@ -210,108 +170,9 @@ func TestWriteErrors(t *testing.T) {
 	}
 }
 
-// newScheme returns a scheme with the provider and integration types.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	for _, add := range []func(*runtime.Scheme) error{apisv1alpha1.SchemeBuilder.AddToScheme, v1alpha1.SchemeBuilder.AddToScheme, corev1.AddToScheme} {
-		err := add(scheme)
-		if err != nil {
-			t.Fatalf("AddToScheme() error = %v", err)
-		}
-	}
-
-	return scheme
-}
-
-// TestConnect tests connecting to SonarQube.
-func TestConnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	t.Run("TrackUsageError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newTestConfiguration())
-		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-	})
-
-	t.Run("GetConfigError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		mg := newTestConfiguration()
-		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), mg)
-		checkError(t, "Connect", generic.ErrGetPC, err)
-	})
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-
-		providerConfig := &apisv1alpha1.ProviderConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-			Spec: apisv1alpha1.ProviderConfigSpec{
-				BaseURL: "http://localhost:9000",
-				Token: &apisv1alpha1.ProviderCredentials{
-					CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-						SecretRef: &xpv1.SecretKeySelector{
-							SecretReference: xpv1.SecretReference{Name: "prov-secret", Namespace: "default"},
-							Key:             "token",
-						},
-					},
-					Source: xpv1.CredentialsSourceSecret,
-				},
-			},
-		}
-		providerSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "prov-secret", Namespace: "default"},
-			Data:       map[string][]byte{"token": []byte("t")},
-		}
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, providerSecret).Build()
-		mg := newTestConfiguration()
-		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		got, err := c.Connect(context.Background(), mg)
-		if err != nil || got == nil {
-			t.Fatalf("Connect() = %v, %v", got, err)
-		}
-	})
-}
-
-// TestSetupGated tests that SetupGated registers the AICodeFixConfiguration
-// GVK and that the callback panics when setup fails.
-func TestSetupGated(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() error = %v", err)
-	}
-
-	if len(g.gvks) != 1 || g.gvks[0] != v1alpha1.AICodeFixConfigurationGroupVersionKind {
-		t.Fatalf("SetupGated() GVKs = %v", g.gvks)
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

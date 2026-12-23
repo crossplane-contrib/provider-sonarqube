@@ -19,11 +19,9 @@ package emailconfiguration
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -32,17 +30,14 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -63,30 +58,6 @@ const (
 	// testClientSecret is the OAuth client secret used in tests.
 	testClientSecret = "client-secret-value"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register records the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface (no-op for tests).
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{StatusCode: statusCode, Body: http.NoBody}
-}
 
 // secretKeySelector creates a LocalSecretKeySelector on the credentials
 // Secret.
@@ -219,20 +190,6 @@ func buildKubeClient(objects ...client.Object) client.Client {
 	return fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(objects...).Build()
 }
 
-// checkError verifies that an error matches (or does not match) expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	switch {
-	case wantErrSubstr == "" && gotErr != nil:
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-	case wantErrSubstr != "" && gotErr == nil:
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-	case wantErrSubstr != "" && !strings.Contains(gotErr.Error(), wantErrSubstr):
-		t.Errorf("%s() error = %q, want substring %q", method, gotErr.Error(), wantErrSubstr)
-	}
-}
-
 // TestObserve tests observing the email configuration.
 func TestObserve(t *testing.T) {
 	t.Parallel()
@@ -241,10 +198,10 @@ func TestObserve(t *testing.T) {
 		return &fake.MockEmailConfigurationsClient{
 			GetEmailConfigurationFn: func(id string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
 				if id != testExternalName {
-					return nil, mockHTTPResponse(http.StatusNotFound), errors.New("not found")
+					return nil, controllertest.Response(http.StatusNotFound), errors.New("not found")
 				}
 
-				return configuration, mockHTTPResponse(http.StatusOK), nil
+				return configuration, controllertest.Response(http.StatusOK), nil
 			},
 		}
 	}
@@ -277,7 +234,7 @@ func TestObserve(t *testing.T) {
 		"GetError": {
 			client: &fake.MockEmailConfigurationsClient{
 				GetEmailConfigurationFn: func(_ string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("boom")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("boom")
 				},
 			},
 			mg:      newTestConfiguration(testExternalName),
@@ -383,7 +340,7 @@ func TestObserve(t *testing.T) {
 
 			got, err := e.Observe(context.Background(), tc.mg)
 
-			checkError(t, "Observe", tc.wantErr, err)
+			controllertest.CheckError(t, "Observe", tc.wantErr, err)
 
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Observe() -want, +got:\n%s", diff)
@@ -419,13 +376,13 @@ func TestObserveSavedCredentialsError(t *testing.T) {
 
 	e := &external{kubeClient: kube, client: &fake.MockEmailConfigurationsClient{
 		GetEmailConfigurationFn: func(_ string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-			return observedConfiguration(), mockHTTPResponse(http.StatusOK), nil
+			return observedConfiguration(), controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
 	_, err := e.Observe(context.Background(), newTestConfiguration(testExternalName))
 
-	checkError(t, "Observe", errGetSavedCredentials, err)
+	controllertest.CheckError(t, "Observe", errGetSavedCredentials, err)
 }
 
 // TestCreate tests creating the email configuration.
@@ -433,12 +390,12 @@ func TestCreate(t *testing.T) {
 	t.Parallel()
 
 	emptySearch := func() (*sonar.SystemEmailConfigurationsSearch, *http.Response, error) {
-		return &sonar.SystemEmailConfigurationsSearch{}, mockHTTPResponse(http.StatusOK), nil
+		return &sonar.SystemEmailConfigurationsSearch{}, controllertest.Response(http.StatusOK), nil
 	}
 
 	createReturns := func(id string, err error) func(*sonar.SystemEmailConfigurationCreateOptions) (*sonar.SystemEmailConfiguration, *http.Response, error) {
 		return func(_ *sonar.SystemEmailConfigurationCreateOptions) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-			return &sonar.SystemEmailConfiguration{Id: id}, mockHTTPResponse(http.StatusOK), err
+			return &sonar.SystemEmailConfiguration{Id: id}, controllertest.Response(http.StatusOK), err
 		}
 	}
 
@@ -459,7 +416,7 @@ func TestCreate(t *testing.T) {
 			objects: []client.Object{credentialsSecret()},
 			client: &fake.MockEmailConfigurationsClient{
 				SearchEmailConfigurationsFn: func() (*sonar.SystemEmailConfigurationsSearch, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("boom")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("boom")
 				},
 			},
 			mg:      newTestConfiguration(""),
@@ -471,7 +428,7 @@ func TestCreate(t *testing.T) {
 				SearchEmailConfigurationsFn: func() (*sonar.SystemEmailConfigurationsSearch, *http.Response, error) {
 					return &sonar.SystemEmailConfigurationsSearch{
 						EmailConfigurations: []sonar.SystemEmailConfiguration{{Id: testExternalName}},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg:      newTestConfiguration(""),
@@ -533,7 +490,7 @@ func TestCreate(t *testing.T) {
 
 			got, err := e.Create(context.Background(), tc.mg)
 
-			checkError(t, "Create", tc.wantErr, err)
+			controllertest.CheckError(t, "Create", tc.wantErr, err)
 
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Create() -want, +got:\n%s", diff)
@@ -589,10 +546,10 @@ func TestUpdate(t *testing.T) {
 			mock := &fake.MockEmailConfigurationsClient{
 				UpdateEmailConfigurationFn: func(id string, opt *sonar.SystemEmailConfigurationUpdateOptions) (*sonar.SystemEmailConfiguration, *http.Response, error) {
 					if id != testExternalName || opt.BasicPassword != testPassword {
-						return nil, mockHTTPResponse(http.StatusBadRequest), errors.Errorf("unexpected update of %q", id)
+						return nil, controllertest.Response(http.StatusBadRequest), errors.Errorf("unexpected update of %q", id)
 					}
 
-					return observedConfiguration(), mockHTTPResponse(http.StatusOK), tc.err
+					return observedConfiguration(), controllertest.Response(http.StatusOK), tc.err
 				},
 			}
 
@@ -600,7 +557,7 @@ func TestUpdate(t *testing.T) {
 
 			got, err := e.Update(context.Background(), tc.mg)
 
-			checkError(t, "Update", tc.wantErr, err)
+			controllertest.CheckError(t, "Update", tc.wantErr, err)
 
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Update() -want, +got:\n%s", diff)
@@ -629,7 +586,7 @@ func TestDelete(t *testing.T) {
 						return nil, errors.Errorf("unexpected id %q", id)
 					}
 
-					return mockHTTPResponse(http.StatusNoContent), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			mg: newTestConfiguration(testExternalName),
@@ -638,7 +595,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockEmailConfigurationsClient{
 				DeleteEmailConfigurationFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: SonarQube returns the response along with the error.
-					return mockHTTPResponse(http.StatusNotFound), errors.New("not found")
+					return controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
 			mg: newTestConfiguration(testExternalName),
@@ -647,7 +604,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockEmailConfigurationsClient{
 				DeleteEmailConfigurationFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: SonarQube returns the response along with the error.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("boom")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("boom")
 				},
 			},
 			mg:      newTestConfiguration(testExternalName),
@@ -663,143 +620,13 @@ func TestDelete(t *testing.T) {
 
 			_, err := e.Delete(context.Background(), tc.mg)
 
-			checkError(t, "Delete", tc.wantErr, err)
+			controllertest.CheckError(t, "Delete", tc.wantErr, err)
 
 			if got := tc.mg.GetCondition(xpv1.TypeReady); got.Reason != xpv1.ReasonDeleting {
 				t.Errorf("Delete() Ready reason = %q, want %q", got.Reason, xpv1.ReasonDeleting)
 			}
 		})
 	}
-}
-
-// TestDisconnect tests that Disconnect is a no-op.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// TestConnect tests building the external client.
-func TestConnect(t *testing.T) {
-	t.Parallel()
-
-	newScheme := func(t *testing.T) *runtime.Scheme {
-		t.Helper()
-
-		scheme := runtime.NewScheme()
-
-		for _, addToScheme := range []func(*runtime.Scheme) error{
-			apisv1alpha1.SchemeBuilder.AddToScheme, v1alpha1.SchemeBuilder.AddToScheme, corev1.AddToScheme,
-		} {
-			err := addToScheme(scheme)
-			if err != nil {
-				t.Fatalf("AddToScheme() unexpected error: %v", err)
-			}
-		}
-
-		return scheme
-	}
-
-	t.Run("TrackError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(runtime.NewScheme()).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newTestConfiguration(""))
-
-		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-	})
-
-	t.Run("GetConfigError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		c := newController().Connector(kube)
-
-		cr := newTestConfiguration("")
-		cr.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-		_, err := c.Connect(context.Background(), cr)
-
-		checkError(t, "Connect", generic.ErrGetPC, err)
-	})
-
-	t.Run("Success", func(t *testing.T) {
-		t.Parallel()
-
-		providerConfig := &apisv1alpha1.ProviderConfig{
-			ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: testNamespace},
-			Spec: apisv1alpha1.ProviderConfigSpec{
-				BaseURL: "http://localhost:9000",
-				Token: &apisv1alpha1.ProviderCredentials{
-					CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-						SecretRef: &xpv1.SecretKeySelector{
-							SecretReference: xpv1.SecretReference{Name: "prov-secret", Namespace: testNamespace},
-							Key:             "token",
-						},
-					},
-					Source: xpv1.CredentialsSourceSecret,
-				},
-			},
-		}
-		providerSecret := &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Name: "prov-secret", Namespace: testNamespace},
-			Data:       map[string][]byte{"token": []byte("test-token")},
-		}
-
-		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, providerSecret).Build()
-
-		cr := newTestConfiguration("")
-		cr.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-		c := newController().Connector(kube)
-
-		got, err := c.Connect(context.Background(), cr)
-		if err != nil {
-			t.Fatalf("Connect() unexpected error: %v", err)
-		}
-
-		if got == nil {
-			t.Fatal("Connect() returned nil client")
-		}
-	})
-}
-
-// TestSetupGatedRegistersEmailConfigurationGVK verifies that SetupGated
-// registers the EmailConfiguration GVK with the gate.
-func TestSetupGatedRegistersEmailConfigurationGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered || g.callback == nil {
-		t.Fatal("SetupGated() expected Gate.Register to be called with a callback")
-	}
-
-	if len(g.gvks) != 1 || g.gvks[0] != v1alpha1.EmailConfigurationGroupVersionKind {
-		t.Fatalf("SetupGated() registered GVKs %v, want [%v]", g.gvks, v1alpha1.EmailConfigurationGroupVersionKind)
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
 }
 
 // TestObserveDeletedWithoutSecrets checks that missing Secrets do not block
@@ -813,7 +640,7 @@ func TestObserveDeletedWithoutSecrets(t *testing.T) {
 
 	e := &external{kubeClient: buildKubeClient(), client: &fake.MockEmailConfigurationsClient{
 		GetEmailConfigurationFn: func(_ string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-			return observedConfiguration(), mockHTTPResponse(http.StatusOK), nil
+			return observedConfiguration(), controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -825,4 +652,11 @@ func TestObserveDeletedWithoutSecrets(t *testing.T) {
 	if !got.ResourceExists {
 		t.Error("Observe(...): the configuration must still be reported as existing")
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

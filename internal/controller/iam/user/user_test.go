@@ -25,14 +25,10 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -40,11 +36,9 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	sonarfake "github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -53,25 +47,6 @@ const (
 	// testUserLogin is the test user login name.
 	testUserLogin = "alice"
 )
-
-// mockGate is a mock implementation of a gate for testing.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register registers a callback for a GroupVersionKind.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set sets whether a GroupVersionKind is enabled.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
 
 // newUserWithSpec creates a new User with the given parameters.
 func newUserWithSpec(spec v1alpha1.UserParameters) *v1alpha1.User {
@@ -298,154 +273,9 @@ func TestDeleteHandlesNotFoundAndErrors(t *testing.T) {
 	}
 }
 
-// TestSetupGatedCallbackPanicsWithoutManager tests callback behavior.
-func TestSetupGatedCallbackPanicsWithoutManager(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	gate := &mockGate{}
-	opts := helpers.Options{Options: controller.DefaultOptions()}
-	opts.Gate = gate
-
-	err := SetupGated(nil, opts)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if gate.callback == nil {
-		t.Fatal("SetupGated() expected callback")
-	}
-
-	defer func() {
-		if recover() == nil {
-			t.Fatal("SetupGated callback expected to panic with nil manager")
-		}
-	}()
-
-	gate.callback()
-}
-
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	err := (&external{}).Disconnect(context.Background())
-	if err != nil {
-		t.Fatalf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// TestSetupGatedRegistersUserGVK tests SetupGated registers the user GVK.
-func TestSetupGatedRegistersUserGVK(t *testing.T) {
-	t.Parallel()
-
-	gate := &mockGate{}
-	opts := helpers.Options{Options: controller.DefaultOptions()}
-	opts.Gate = gate
-
-	err := SetupGated(nil, opts)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !gate.registered {
-		t.Fatal("SetupGated() expected gate registration")
-	}
-
-	if gate.callback == nil {
-		t.Fatal("SetupGated() expected callback")
-	}
-
-	if diff := cmp.Diff(v1alpha1.UserGroupVersionKind, gate.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() gvk mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestConnectGetConfigError tests Connect config retrieval error handling.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(provider) = %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(user) = %v", err)
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-	user := &v1alpha1.User{
-		TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.UserGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.UserKind},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-user",
-			Namespace: "default",
-			UID:       types.UID("user-uid"),
-		},
-		Spec: v1alpha1.UserSpec{ManagedResourceSpec: xpv1.ManagedResourceSpec{}, ForProvider: v1alpha1.UserParameters{Login: testUserLogin, Name: "Alice"}},
-	}
-	user.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	_, err = newController().Connector(kubeClient).Connect(context.Background(), user)
-	if err == nil || !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %v, want substring %q", err, generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess tests successful Connect with valid configuration.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(provider) = %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(user) = %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) = %v", err)
-	}
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{Source: xpv1.CredentialsSourceSecret, CommonCredentialSelectors: xpv1.CommonCredentialSelectors{SecretRef: &xpv1.SecretKeySelector{
-				SecretReference: xpv1.SecretReference{Name: "sonar-secret", Namespace: "default"},
-				Key:             "token",
-			}}},
-		},
-	}
-	secret := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"}, Data: map[string][]byte{"token": []byte("my-token")}}
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig, secret).Build()
-
-	user := &v1alpha1.User{
-		TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.UserGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.UserKind},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-user",
-			Namespace: "default",
-			UID:       types.UID("user-uid"),
-		},
-		Spec: v1alpha1.UserSpec{ManagedResourceSpec: xpv1.ManagedResourceSpec{}, ForProvider: v1alpha1.UserParameters{Login: testUserLogin, Name: "Alice"}},
-	}
-	user.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	got, err := newController().Connector(kubeClient).Connect(context.Background(), user)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected external client")
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

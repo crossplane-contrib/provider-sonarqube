@@ -25,25 +25,16 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -62,58 +53,6 @@ const (
 //
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register registers a callback with the mock gate.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set sets a feature gate status in the mock.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{
-		StatusCode: statusCode,
-		Body:       http.NoBody,
-	}
-}
-
-// checkError checks if an error matches expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	if wantErrSubstr == "" && gotErr == nil {
-		return
-	}
-
-	if wantErrSubstr == "" && gotErr != nil {
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-
-		return
-	}
-
-	if wantErrSubstr != "" && gotErr == nil {
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-
-		return
-	}
-
-	if !strings.Contains(gotErr.Error(), wantErrSubstr) {
-		t.Errorf("%s() error mismatch: want %q, got %q", method, wantErrSubstr, gotErr.Error())
-	}
-}
 
 // newTestGroup creates a test Group resource.
 func newTestGroup(externalName string, spec v1alpha1.GroupParameters) *v1alpha1.Group {
@@ -164,7 +103,7 @@ func TestObserve(t *testing.T) {
 		"FetchNotFoundReturnsNotExists": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusNotFound), errors.New("not found")
+					return nil, controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
 			args: args{
@@ -176,7 +115,7 @@ func TestObserve(t *testing.T) {
 		"FetchErrorReturnsWrappedError": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{
@@ -188,7 +127,7 @@ func TestObserve(t *testing.T) {
 		"SuccessfulObserveUpToDate": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -203,7 +142,7 @@ func TestObserve(t *testing.T) {
 		"SuccessfulObserveLateInitialization": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -215,7 +154,7 @@ func TestObserve(t *testing.T) {
 		"SuccessfulObserveNotUpToDate": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "admins", Description: "engineering"}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "admins", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -227,7 +166,7 @@ func TestObserve(t *testing.T) {
 		"SuccessfulObserveEmptyFieldsDoNotLateInitialize": {
 			client: &fake.MockGroupsClient{
 				GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: ""}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: ""}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -245,7 +184,7 @@ func TestObserve(t *testing.T) {
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Observe", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -263,7 +202,7 @@ func TestObserve(t *testing.T) {
 		group := newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})
 		e := &external{groupClient: &fake.MockGroupsClient{
 			GetGroupFn: func(_ string) (*sonar.AuthorizationsGroup, *http.Response, error) {
-				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering", Managed: true, Default: false}, mockHTTPResponse(http.StatusOK), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering", Managed: true, Default: false}, controllertest.Response(http.StatusOK), nil
 			},
 		}, permissionsClient: &fake.MockPermissionsClient{}}
 
@@ -314,7 +253,7 @@ func TestCreate(t *testing.T) {
 		"CreateReturnsNilGroup": {
 			client: &fake.MockGroupsClient{
 				CreateGroupFn: func(_ *sonar.AuthorizationsCreateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusOK), nil
+					return nil, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -326,7 +265,7 @@ func TestCreate(t *testing.T) {
 		"CreateReturnsEmptyID": {
 			client: &fake.MockGroupsClient{
 				CreateGroupFn: func(_ *sonar.AuthorizationsCreateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "", Name: "devs"}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -338,7 +277,7 @@ func TestCreate(t *testing.T) {
 		"SuccessfulCreate": {
 			client: &fake.MockGroupsClient{
 				CreateGroupFn: func(_ *sonar.AuthorizationsCreateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusCreated), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusCreated), nil
 				},
 			},
 			args: args{
@@ -356,7 +295,7 @@ func TestCreate(t *testing.T) {
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Create", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -389,7 +328,7 @@ func TestCreate(t *testing.T) {
 					t.Fatalf("Create() unexpected options: %+v", opt)
 				}
 
-				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusCreated), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusCreated), nil
 			},
 		}, permissionsClient: &fake.MockPermissionsClient{}}
 
@@ -442,7 +381,7 @@ func TestUpdate(t *testing.T) {
 		"SuccessfulUpdate": {
 			client: &fake.MockGroupsClient{
 				UpdateGroupFn: func(_ string, _ *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusOK), nil
+					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
@@ -457,7 +396,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Update", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -485,7 +424,7 @@ func TestUpdate(t *testing.T) {
 					t.Fatalf("Update() unexpected options: %+v", opt)
 				}
 
-				return &sonar.AuthorizationsGroup{Id: "group-1"}, mockHTTPResponse(http.StatusOK), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1"}, controllertest.Response(http.StatusOK), nil
 			},
 		}, permissionsClient: &fake.MockPermissionsClient{}}
 
@@ -507,7 +446,7 @@ func TestUpdate(t *testing.T) {
 
 		e := &external{
 			groupClient: &fake.MockGroupsClient{UpdateGroupFn: func(_ string, _ *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusOK), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 			}},
 			permissionsClient: &fake.MockPermissionsClient{
 				AddGroupFn: func(opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
@@ -517,7 +456,7 @@ func TestUpdate(t *testing.T) {
 
 					added = true
 
-					return mockHTTPResponse(http.StatusOK), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 					if opt == nil || opt.GroupName != "devs" || opt.Permission != "scan" {
@@ -526,7 +465,7 @@ func TestUpdate(t *testing.T) {
 
 					removed = true
 
-					return mockHTTPResponse(http.StatusOK), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 		}
@@ -554,12 +493,12 @@ func TestUpdate(t *testing.T) {
 
 		e := &external{
 			groupClient: &fake.MockGroupsClient{UpdateGroupFn: func(_ string, _ *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusOK), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 			}},
 			permissionsClient: &fake.MockPermissionsClient{
 				AddGroupFn: func(_ *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("cannot add")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("cannot add")
 				},
 			},
 		}
@@ -583,12 +522,12 @@ func TestUpdate(t *testing.T) {
 
 		e := &external{
 			groupClient: &fake.MockGroupsClient{UpdateGroupFn: func(_ string, _ *sonar.AuthorizationsUpdateGroupOptions) (*sonar.AuthorizationsGroup, *http.Response, error) {
-				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, mockHTTPResponse(http.StatusOK), nil
+				return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 			}},
 			permissionsClient: &fake.MockPermissionsClient{
 				RemoveGroupFn: func(_ *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("cannot remove")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("cannot remove")
 				},
 			},
 		}
@@ -632,7 +571,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockGroupsClient{
 				DeleteGroupFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusInternalServerError), errors.New("delete error")
+					return controllertest.Response(http.StatusInternalServerError), errors.New("delete error")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
@@ -642,7 +581,7 @@ func TestDelete(t *testing.T) {
 			client: &fake.MockGroupsClient{
 				DeleteGroupFn: func(_ string) (*http.Response, error) {
 					//nolint:nilnil // Intentional: simulating partial HTTP failure.
-					return mockHTTPResponse(http.StatusNotFound), errors.New("not found")
+					return controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
@@ -651,7 +590,7 @@ func TestDelete(t *testing.T) {
 		"SuccessfulDelete": {
 			client: &fake.MockGroupsClient{
 				DeleteGroupFn: func(_ string) (*http.Response, error) {
-					return mockHTTPResponse(http.StatusNoContent), nil
+					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
@@ -666,7 +605,7 @@ func TestDelete(t *testing.T) {
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Delete", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -690,7 +629,7 @@ func TestDelete(t *testing.T) {
 					t.Fatalf("Delete() groupID = %q, want %q", groupID, "group-1")
 				}
 
-				return mockHTTPResponse(http.StatusNoContent), nil
+				return controllertest.Response(http.StatusNoContent), nil
 			},
 		}, permissionsClient: &fake.MockPermissionsClient{}}
 
@@ -703,210 +642,6 @@ func TestDelete(t *testing.T) {
 			t.Fatal("Delete() expected DeleteGroup to be called")
 		}
 	})
-}
-
-// TestDisconnect tests disconnecting a Group resource.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Fatalf("Disconnect() unexpected error: %v", err)
-	}
-}
-
-// TestConnectTrackUsageError tests Connect when tracking usage fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-	group := &v1alpha1.Group{
-		TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.GroupKind},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-group",
-			Namespace: "default",
-			UID:       types.UID("group-uid"),
-		},
-		Spec: v1alpha1.GroupSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.GroupParameters{Name: "devs"},
-		},
-	}
-
-	c := newController().Connector(kubeClient)
-
-	_, err = c.Connect(context.Background(), group)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError tests Connect when getting config fails.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-
-	group := &v1alpha1.Group{
-		TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.GroupKind},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-group",
-			Namespace: "default",
-			UID:       types.UID("group-uid"),
-		},
-		Spec: v1alpha1.GroupSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.GroupParameters{Name: "devs"},
-		},
-	}
-	group.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err = c.Connect(context.Background(), group)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess tests successful connection to a Group resource.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme() unexpected error: %v", err)
-	}
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "sonar-secret", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig, secret).Build()
-
-	group := &v1alpha1.Group{
-		TypeMeta: metav1.TypeMeta{APIVersion: v1alpha1.GroupGroupVersionKind.GroupVersion().String(), Kind: v1alpha1.GroupKind},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      "test-group",
-			Namespace: "default",
-			UID:       types.UID("group-uid"),
-		},
-		Spec: v1alpha1.GroupSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.GroupParameters{Name: "devs"},
-		},
-	}
-	group.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), group)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected non-nil external client")
-	}
-
-	if _, ok := got.(*external); !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
-	}
-}
-
-// TestSetupGatedRegistersGroupGVK tests that SetupGated
-// registers the Group GVK.
-func TestSetupGatedRegistersGroupGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.GroupGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
 }
 
 // TestComputePermissionsDelta tests computing the difference
@@ -1017,7 +752,7 @@ func TestAddGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-driv
 							t.Fatalf("AddGroup() permission = %q, want %q", opt.Permission, "provisioning")
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1032,7 +767,7 @@ func TestAddGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-driv
 							t.Fatal("AddGroup() expected non-nil options")
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1043,7 +778,7 @@ func TestAddGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-driv
 			clientFn: func() iam.PermissionsClient {
 				return &fake.MockPermissionsClient{
 					AddGroupFn: func(opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
-						return mockHTTPResponse(http.StatusInternalServerError), errors.New("server error")
+						return controllertest.Response(http.StatusInternalServerError), errors.New("server error")
 					},
 				}
 			},
@@ -1055,10 +790,10 @@ func TestAddGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-driv
 				return &fake.MockPermissionsClient{
 					AddGroupFn: func(opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 						if opt.Permission == adminPerm {
-							return mockHTTPResponse(http.StatusInternalServerError), errors.New("admin error")
+							return controllertest.Response(http.StatusInternalServerError), errors.New("admin error")
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1140,7 +875,7 @@ func TestRemoveGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-d
 							t.Fatalf("RemoveGroup() permission = %q, want %q", opt.Permission, "provisioning")
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1159,7 +894,7 @@ func TestRemoveGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-d
 							t.Errorf("RemoveGroup() called too many times: %d", count)
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1170,7 +905,7 @@ func TestRemoveGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-d
 			clientFn: func() iam.PermissionsClient {
 				return &fake.MockPermissionsClient{
 					RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
-						return mockHTTPResponse(http.StatusInternalServerError), errors.New("server error")
+						return controllertest.Response(http.StatusInternalServerError), errors.New("server error")
 					},
 				}
 			},
@@ -1182,10 +917,10 @@ func TestRemoveGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-d
 				return &fake.MockPermissionsClient{
 					RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 						if opt.Permission == adminPerm {
-							return mockHTTPResponse(http.StatusInternalServerError), errors.New("admin revoke error")
+							return controllertest.Response(http.StatusInternalServerError), errors.New("admin revoke error")
 						}
 
-						return mockHTTPResponse(http.StatusOK), nil
+						return controllertest.Response(http.StatusOK), nil
 					},
 				}
 			},
@@ -1239,4 +974,11 @@ func TestRemoveGroupPermissions(t *testing.T) { //nolint:gocognit,wsl // Table-d
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

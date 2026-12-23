@@ -26,6 +26,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -35,13 +36,13 @@ func newReportExternal(reports *fake.MockGovernanceReportsClient) *external {
 	return &external{
 		client: &fake.MockPortfoliosClient{
 			ShowFn: func(_ *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
-				return &sonar.ViewDetails{Key: testPortfolioKey, Name: testPortfolioName, SelectionMode: selectionModeNone}, mockHTTPOK(), nil
+				return &sonar.ViewDetails{Key: testPortfolioKey, Name: testPortfolioName, SelectionMode: selectionModeNone}, controllertest.Response(http.StatusOK), nil
 			},
 			UpdateFn: func(_ *sonar.ViewsUpdateOptions) (*http.Response, error) {
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 			SetNoneModeFn: func(_ *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
-				return mockHTTPOK(), nil
+				return controllertest.Response(http.StatusOK), nil
 			},
 		},
 		reports: reports,
@@ -65,12 +66,12 @@ func TestReportReconciliation(t *testing.T) {
 	frequency := "monthly"
 	e := newReportExternal(&fake.MockGovernanceReportsClient{
 		StatusFn: func(_ *sonar.GovernanceReportsStatusOptions) (*sonar.GovernanceReportsStatus, *http.Response, error) {
-			return &sonar.GovernanceReportsStatus{ComponentFrequency: frequency}, mockHTTPOK(), nil
+			return &sonar.GovernanceReportsStatus{ComponentFrequency: frequency}, controllertest.Response(http.StatusOK), nil
 		},
 		UpdateFrequencyFn: func(opt *sonar.GovernanceReportsUpdateFrequencyOptions) (*http.Response, error) {
 			frequency = opt.Frequency
 
-			return mockHTTPOK(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	})
 	resource := newReportResource(&v1alpha1.GovernanceReportParameters{Frequency: new("daily")})

@@ -19,28 +19,18 @@ package newcodeperiod
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -55,14 +45,6 @@ const (
 //
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
-
-// mockHTTPResponse creates a minimal mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Body:       http.NoBody,
-	}
-}
 
 // errComparer compares error messages for testing.
 func errComparer(a, b error) bool {
@@ -152,7 +134,7 @@ func TestObserve(t *testing.T) {
 						Value:     "30",
 						Inherited: false,
 						UpdatedAt: testUpdatedAt,
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -191,7 +173,7 @@ func TestObserve(t *testing.T) {
 						Value:     "60",
 						Inherited: false,
 						UpdatedAt: testUpdatedAt,
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -230,7 +212,7 @@ func TestObserve(t *testing.T) {
 						Value:     "",
 						Inherited: false,
 						UpdatedAt: testUpdatedAt,
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -349,7 +331,7 @@ func TestCreate(t *testing.T) {
 						return nil, errors.New("unexpected value: " + opt.Value)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -450,7 +432,7 @@ func TestUpdate(t *testing.T) {
 						return nil, errors.New("unexpected value: " + opt.Value)
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -543,7 +525,7 @@ func TestDelete(t *testing.T) {
 						return nil, errors.New("expected branch to be empty")
 					}
 
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -583,227 +565,9 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() returned unexpected error: %v", err)
-	}
-}
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// newNewCodePeriodResource returns a NewCodePeriod ready for Connect tests.
-func newNewCodePeriodResource(name string) *v1alpha1.NewCodePeriod {
-	return &v1alpha1.NewCodePeriod{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: v1alpha1.NewCodePeriodGroupVersionKind.GroupVersion().String(),
-			Kind:       v1alpha1.NewCodePeriodKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			UID:       types.UID(name + "-uid"),
-		},
-		Spec: v1alpha1.NewCodePeriodSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider: v1alpha1.NewCodePeriodParameters{
-				Type:  "NUMBER_OF_DAYS",
-				Value: new("30"),
-			},
-		},
-	}
-}
-
-// TestConnectTrackUsageError verifies Connect returns an error when
-// usage tracking fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	ncp := newNewCodePeriodResource("test-new-code-period")
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), ncp)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError verifies Connect returns an error when
-// the ProviderConfig is missing.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	ncp := newNewCodePeriodResource("test-new-code-period")
-	ncp.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), ncp)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess verifies Connect returns a valid ExternalClient
-// on success.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{
-							Name:      "sonar-secret",
-							Namespace: "default",
-						},
-						Key: "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, secret).Build()
-	ncp := newNewCodePeriodResource("test-new-code-period")
-	ncp.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), ncp)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected non-nil external client")
-	}
-
-	if _, ok := got.(*external); !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
-	}
-}
-
-// TestSetupGatedRegistersNewCodePeriodGVK verifies SetupGated registers
-// the NewCodePeriod GVK.
-func TestSetupGatedRegistersNewCodePeriodGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.NewCodePeriodGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackPanicsWhenSetupFails tests that the SetupGated
-// callback panics when the underlying Setup call fails.
-func TestSetupGatedCallbackPanicsWhenSetupFails(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected callback to be registered")
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -78,7 +79,7 @@ func TestUpdate(t *testing.T) {
 		"BaseUpdateFailureReturnsWrappedError": {
 			client: &fake.MockPermissionsTemplatesClient{
 				UpdateTemplateFn: func(opt *sonar.PermissionsUpdateTemplateOptions) (*sonar.PermissionsUpdateTemplate, *http.Response, error) {
-					return nil, mockHTTPResponse(), errors.New("update failed")
+					return nil, controllertest.Response(http.StatusOK), errors.New("update failed")
 				},
 			},
 			mg:      baseTemplate(),
@@ -101,28 +102,28 @@ func TestUpdate(t *testing.T) {
 		"SuccessfulUpdateReconcilesPermissions": {
 			client: &fake.MockPermissionsTemplatesClient{
 				UpdateTemplateFn: func(opt *sonar.PermissionsUpdateTemplateOptions) (*sonar.PermissionsUpdateTemplate, *http.Response, error) {
-					return &sonar.PermissionsUpdateTemplate{}, mockHTTPResponse(), nil
+					return &sonar.PermissionsUpdateTemplate{}, controllertest.Response(http.StatusOK), nil
 				},
 				SetDefaultFn: func(opt *sonar.PermissionsSetDefaultTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				AddGroupFn: func(opt *sonar.PermissionsAddGroupToTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupFromTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				AddUserFn: func(opt *sonar.PermissionsAddUserToTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				RemoveUserFn: func(opt *sonar.PermissionsRemoveUserFromTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				AddProjectCreatorFn: func(opt *sonar.PermissionsAddProjectCreatorToTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 				RemoveProjectCreatorFn: func(opt *sonar.PermissionsRemoveProjectCreatorFromTemplateOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			mg: func() *v1alpha1.PermissionsTemplate {
@@ -297,7 +298,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			groupAdds = append(groupAdds, opt.GroupName+":"+opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 		RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupFromTemplateOptions) (*http.Response, error) {
 			resultMutex.Lock()
@@ -305,7 +306,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			groupRemoves = append(groupRemoves, opt.GroupName+":"+opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 		AddUserFn: func(opt *sonar.PermissionsAddUserToTemplateOptions) (*http.Response, error) {
 			resultMutex.Lock()
@@ -313,7 +314,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			userAdds = append(userAdds, opt.Login+":"+opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 		RemoveUserFn: func(opt *sonar.PermissionsRemoveUserFromTemplateOptions) (*http.Response, error) {
 			resultMutex.Lock()
@@ -321,7 +322,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			userRemoves = append(userRemoves, opt.Login+":"+opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 		AddProjectCreatorFn: func(opt *sonar.PermissionsAddProjectCreatorToTemplateOptions) (*http.Response, error) {
 			resultMutex.Lock()
@@ -329,7 +330,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			creatorAdds = append(creatorAdds, opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 		RemoveProjectCreatorFn: func(opt *sonar.PermissionsRemoveProjectCreatorFromTemplateOptions) (*http.Response, error) {
 			resultMutex.Lock()
@@ -337,7 +338,7 @@ func TestGroupUserCreatorReconciliation(t *testing.T) {
 			creatorRemoves = append(creatorRemoves, opt.Permission)
 			resultMutex.Unlock()
 
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	}}
 

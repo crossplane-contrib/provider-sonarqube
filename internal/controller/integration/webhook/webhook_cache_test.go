@@ -26,6 +26,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache/cachetest"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -43,7 +44,7 @@ func TestLifecycleWithCacheCreatesOnce(t *testing.T) {
 		ListFn: func(*sonar.WebhooksListOptions) (*sonar.WebhooksList, *http.Response, error) {
 			calls["List"]++
 
-			return &sonar.WebhooksList{Webhooks: slices.Clone(webhooks)}, mockHTTPResponse(http.StatusOK), nil
+			return &sonar.WebhooksList{Webhooks: slices.Clone(webhooks)}, controllertest.Response(http.StatusOK), nil
 		},
 		CreateFn: func(opt *sonar.WebhooksCreateOptions) (*sonar.WebhooksCreate, *http.Response, error) {
 			calls["Create"]++
@@ -51,14 +52,14 @@ func TestLifecycleWithCacheCreatesOnce(t *testing.T) {
 			created := sonar.WebhooksDefinition{Key: "hook-key", Name: opt.Name, URL: opt.URL}
 			webhooks = append(webhooks, created)
 
-			return &sonar.WebhooksCreate{Webhook: created}, mockHTTPResponse(http.StatusOK), nil
+			return &sonar.WebhooksCreate{Webhook: created}, controllertest.Response(http.StatusOK), nil
 		},
 		DeleteFn: func(opt *sonar.WebhooksDeleteOptions) (*http.Response, error) {
 			calls["Delete"]++
 
 			webhooks = slices.DeleteFunc(webhooks, func(webhook sonar.WebhooksDefinition) bool { return webhook.Key == opt.Webhook })
 
-			return mockHTTPResponse(http.StatusNoContent), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}
 	e := &external{

@@ -28,6 +28,7 @@ import (
 	"github.com/pkg/errors"
 
 	"github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -86,7 +87,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsGroups{
 						Groups: []sonar.PermissionGroup{{Name: "other", Permissions: []string{"scan"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -98,7 +99,7 @@ func TestObserve(t *testing.T) {
 		"GroupAPIErrorWrapped": {
 			client: &fake.MockPermissionsClient{
 				GroupsFn: func(_ *sonar.PermissionsGroupsOptions) (*sonar.PermissionsGroups, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{
@@ -113,7 +114,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsUsers{
 						Users:  []sonar.PermissionUser{{Login: "bob", Permissions: []string{"scan"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -125,7 +126,7 @@ func TestObserve(t *testing.T) {
 		"UserAPIErrorWrapped": {
 			client: &fake.MockPermissionsClient{
 				UsersFn: func(_ *sonar.PermissionsUsersOptions) (*sonar.PermissionsUsers, *http.Response, error) {
-					return nil, mockHTTPResponse(http.StatusInternalServerError), errors.New("api error")
+					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
 			args: args{
@@ -140,7 +141,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsGroups{
 						Groups: []sonar.PermissionGroup{{Name: "devs", Permissions: []string{"scan"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -158,7 +159,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsGroups{
 						Groups: []sonar.PermissionGroup{{Name: "devs", Permissions: []string{"admin"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -176,7 +177,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsUsers{
 						Users:  []sonar.PermissionUser{{Login: "alice", Permissions: []string{"scan"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -198,7 +199,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsGroups{
 						Groups: []sonar.PermissionGroup{{Name: "devs", Permissions: []string{"user"}}},
 						Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{
@@ -236,7 +237,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Observe", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -257,7 +258,7 @@ func TestObserve(t *testing.T) {
 				return &sonar.PermissionsGroups{
 					Groups: []sonar.PermissionGroup{{Name: "devs", Permissions: []string{"scan", "admin"}}},
 					Paging: sonar.Paging{Total: 1, PageIndex: 1, PageSize: 100},
-				}, mockHTTPResponse(http.StatusOK), nil
+				}, controllertest.Response(http.StatusOK), nil
 			},
 		}}
 
@@ -284,13 +285,13 @@ func TestObserve(t *testing.T) {
 					return &sonar.PermissionsGroups{
 						Groups: []sonar.PermissionGroup{{Name: "other", Permissions: []string{"admin"}}},
 						Paging: sonar.Paging{Total: 150, PageIndex: 1, PageSize: 100},
-					}, mockHTTPResponse(http.StatusOK), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return &sonar.PermissionsGroups{
 					Groups: []sonar.PermissionGroup{{Name: "devs", Permissions: []string{"provisioning"}}},
 					Paging: sonar.Paging{Total: 150, PageIndex: 2, PageSize: 100},
-				}, mockHTTPResponse(http.StatusOK), nil
+				}, controllertest.Response(http.StatusOK), nil
 			},
 		}}
 

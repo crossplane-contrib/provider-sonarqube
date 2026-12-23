@@ -19,28 +19,18 @@ package plugin
 import (
 	"context"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
-	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
-	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 // Unlike many Kubernetes projects Crossplane does not use third party testing
@@ -55,30 +45,6 @@ const (
 	// testPluginKey is the plugin key used across tests.
 	testPluginKey = "findbugs"
 )
-
-// mockGate is a minimal implementation of the feature gate used by SetupGated.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register implements the gate interface, capturing the callback and GVKs.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface as a no-op.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPOK returns a mock 200 OK HTTP response for testing.
-func mockHTTPOK() *http.Response {
-	return &http.Response{StatusCode: http.StatusOK, Status: "200 OK"}
-}
 
 // newPluginDeleting builds a Plugin with DeletionTimestamp set,
 // simulating a CR that has been marked for deletion.
@@ -109,15 +75,6 @@ func newPlugin(key, externalName string) *v1alpha1.Plugin {
 // errBoom is a generic test error.
 var errBoom = errors.New("boom")
 
-// errComparer compares errors by their message.
-var errComparer = cmp.Comparer(func(x, y error) bool {
-	if x == nil || y == nil {
-		return x == nil && y == nil
-	}
-
-	return x.Error() == y.Error()
-})
-
 // observeArgs holds the inputs for an Observe table-driven test case.
 type observeArgs struct {
 	ctx context.Context
@@ -145,7 +102,7 @@ func runObserveCases(t *testing.T, cases map[string]struct {
 			e := &external{client: tc.client}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Observe() error -want +got:\n%s", diff)
 			}
 
@@ -191,7 +148,7 @@ func TestCreate(t *testing.T) {
 		"SuccessSetsExternalNameToKey": {
 			client: &fake.MockPluginsClient{
 				InstallFn: func(_ *sonar.PluginsInstallOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, "")},
@@ -210,7 +167,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Create() error -want +got:\n%s", diff)
 			}
 
@@ -238,7 +195,7 @@ func TestCreatePassesCorrectKey(t *testing.T) {
 		InstallFn: func(opt *sonar.PluginsInstallOptions) (*http.Response, error) {
 			capturedKey = opt.Key
 
-			return mockHTTPOK(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -267,7 +224,7 @@ func TestUpdate(t *testing.T) {
 	}
 
 	emptyPending := func() (*sonar.PluginsPending, *http.Response, error) {
-		return &sonar.PluginsPending{}, mockHTTPOK(), nil
+		return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 	}
 
 	cases := map[string]struct {
@@ -300,7 +257,7 @@ func TestUpdate(t *testing.T) {
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Updating: []sonar.PluginPendingUpdate{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -326,7 +283,7 @@ func TestUpdate(t *testing.T) {
 			client: &fake.MockPluginsClient{
 				PendingFn: emptyPending,
 				UpdateFn: func(_ *sonar.PluginsUpdateOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -344,7 +301,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Update() error -want +got:\n%s", diff)
 			}
 
@@ -364,12 +321,12 @@ func TestUpdatePassesExternalNameAsKey(t *testing.T) {
 
 	e := &external{client: &fake.MockPluginsClient{
 		PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-			return &sonar.PluginsPending{}, mockHTTPOK(), nil
+			return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 		},
 		UpdateFn: func(opt *sonar.PluginsUpdateOptions) (*http.Response, error) {
 			capturedKey = opt.Key
 
-			return mockHTTPOK(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -421,7 +378,7 @@ func TestDelete(t *testing.T) {
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Removing: []sonar.PluginPending{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -432,10 +389,10 @@ func TestDelete(t *testing.T) {
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Installing: []sonar.PluginPending{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				CancelAllFn: func() (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -446,7 +403,7 @@ func TestDelete(t *testing.T) {
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
 					return &sonar.PluginsPending{
 						Installing: []sonar.PluginPending{{Key: testPluginKey}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 				CancelAllFn: func() (*http.Response, error) {
 					return nil, errBoom
@@ -461,7 +418,7 @@ func TestDelete(t *testing.T) {
 					return &sonar.PluginsPending{
 						Installing: []sonar.PluginPending{{Key: testPluginKey}},
 						Removing:   []sonar.PluginPending{{Key: "other"}},
-					}, mockHTTPOK(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -470,7 +427,7 @@ func TestDelete(t *testing.T) {
 		"UninstallAPIError": {
 			client: &fake.MockPluginsClient{
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-					return &sonar.PluginsPending{}, mockHTTPOK(), nil
+					return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 				},
 				UninstallFn: func(_ *sonar.PluginsUninstallOptions) (*http.Response, error) {
 					return nil, errBoom
@@ -482,10 +439,10 @@ func TestDelete(t *testing.T) {
 		"Success": {
 			client: &fake.MockPluginsClient{
 				PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-					return &sonar.PluginsPending{}, mockHTTPOK(), nil
+					return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 				},
 				UninstallFn: func(_ *sonar.PluginsUninstallOptions) (*http.Response, error) {
-					return mockHTTPOK(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
@@ -500,7 +457,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, errComparer); diff != "" {
+			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("Delete() error -want +got:\n%s", diff)
 			}
 
@@ -520,12 +477,12 @@ func TestDeletePassesExternalNameAsKey(t *testing.T) {
 
 	e := &external{client: &fake.MockPluginsClient{
 		PendingFn: func() (*sonar.PluginsPending, *http.Response, error) {
-			return &sonar.PluginsPending{}, mockHTTPOK(), nil
+			return &sonar.PluginsPending{}, controllertest.Response(http.StatusOK), nil
 		},
 		UninstallFn: func(opt *sonar.PluginsUninstallOptions) (*http.Response, error) {
 			capturedKey = opt.Key
 
-			return mockHTTPOK(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	}}
 
@@ -539,178 +496,9 @@ func TestDeletePassesExternalNameAsKey(t *testing.T) {
 	}
 }
 
-// TestDisconnect verifies Disconnect is a no-op returning nil.
-func TestDisconnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v, want nil", err)
-	}
-}
-
-// TestSetupGatedRegistersPluginGVK verifies SetupGated registers
-// the Plugin GVK.
-func TestSetupGatedRegistersPluginGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.PluginGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// newPluginResource returns a Plugin ready for Connect tests.
-func newPluginResource(name string) *v1alpha1.Plugin {
-	return &v1alpha1.Plugin{
-		TypeMeta: metav1.TypeMeta{
-			APIVersion: v1alpha1.PluginGroupVersionKind.GroupVersion().String(),
-			Kind:       v1alpha1.PluginKind,
-		},
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      name,
-			Namespace: "default",
-			UID:       types.UID(name + "-uid"),
-		},
-		Spec: v1alpha1.PluginSpec{
-			ManagedResourceSpec: xpv1.ManagedResourceSpec{},
-			ForProvider:         v1alpha1.PluginParameters{Key: testPluginKey},
-		},
-	}
-}
-
-// TestConnectTrackUsageError verifies Connect returns an error when
-// usage tracking fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	plug := newPluginResource("test-plugin")
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), plug)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
-	}
-}
-
-// TestConnectGetConfigError verifies Connect returns an error when
-// the ProviderConfig is missing.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	plug := newPluginResource("test-plugin")
-	plug.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), plug)
-	if err == nil {
-		t.Fatal("Connect() expected error, got nil")
-	}
-
-	if !strings.Contains(err.Error(), generic.ErrGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
-	}
-}
-
-// TestConnectSuccess verifies Connect returns a valid ExternalClient
-// on success.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{
-							Name:      "sonar-secret",
-							Namespace: "default",
-						},
-						Key: "token",
-					},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "sonar-secret", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("my-token")},
-	}
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).WithObjects(providerConfig, secret).Build()
-	plug := newPluginResource("test-plugin")
-	plug.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	got, err := c.Connect(context.Background(), plug)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if got == nil {
-		t.Fatal("Connect() expected non-nil external client")
-	}
-
-	if _, ok := got.(*external); !ok {
-		t.Fatalf("Connect() returned %T, want *external", got)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

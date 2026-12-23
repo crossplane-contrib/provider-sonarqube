@@ -30,6 +30,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -38,28 +39,12 @@ const (
 	projectVisibilityPublic = "public"
 )
 
-// mockHTTPResponse returns a mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Status:     "200 OK",
-	}
-}
-
-// mockHTTPResponseNotFound returns a mock 404 HTTP response for testing.
-func mockHTTPResponseNotFound() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusNotFound,
-		Status:     "404 Not Found",
-	}
-}
-
 // noBindingALMSettingsClient returns a MockALMSettingsClient whose GetBinding
 // reports no binding exists (404), matching a Project with no ALM binding.
 func noBindingALMSettingsClient() *fake.MockALMSettingsClient {
 	return &fake.MockALMSettingsClient{
 		GetBindingFn: func(opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
-			return nil, mockHTTPResponseNotFound(), errors.New("not found")
+			return nil, controllertest.Response(http.StatusNotFound), errors.New("not found")
 		},
 	}
 }
@@ -152,7 +137,7 @@ func successfulObserveMocks() (*fake.MockProjectsClient, *fake.MockProjectLinksC
 				Components: []sonar.ProjectSearchComponent{
 					{Key: "test-key", Name: "test-project", Visibility: projectVisibilityPublic, Qualifier: "TRK"},
 				},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	branchesClient := &fake.MockProjectBranchesClient{
@@ -161,27 +146,27 @@ func successfulObserveMocks() (*fake.MockProjectsClient, *fake.MockProjectLinksC
 				Branches: []sonar.ProjectBranch{
 					{Name: "main", IsMain: true, Type: "LONG"},
 				},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	linksClient := &fake.MockProjectLinksClient{
 		SearchFn: func(opt *sonar.ProjectLinksSearchOptions) (*sonar.ProjectLinksSearch, *http.Response, error) {
-			return &sonar.ProjectLinksSearch{Links: []sonar.ProjectLink{}}, mockHTTPResponse(), nil
+			return &sonar.ProjectLinksSearch{Links: []sonar.ProjectLink{}}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	ncpClient := &fake.MockNewCodePeriodsClient{
 		ShowFn: func(opt *sonar.NewCodePeriodsShowOptions) (*sonar.NewCodePeriodsShow, *http.Response, error) {
-			return &sonar.NewCodePeriodsShow{Type: "PREVIOUS_VERSION", Inherited: true}, mockHTTPResponse(), nil
+			return &sonar.NewCodePeriodsShow{Type: "PREVIOUS_VERSION", Inherited: true}, controllertest.Response(http.StatusOK), nil
 		},
 		ListFn: func(opt *sonar.NewCodePeriodsListOptions) (*sonar.NewCodePeriodsList, *http.Response, error) {
-			return &sonar.NewCodePeriodsList{NewCodePeriods: []sonar.NewCodePeriod{}}, mockHTTPResponse(), nil
+			return &sonar.NewCodePeriodsList{NewCodePeriods: []sonar.NewCodePeriod{}}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	qgClient := &fake.MockQualityGatesClient{
 		GetByProjectFn: func(opt *sonar.QualitygatesGetByProjectOptions) (*sonar.QualitygatesGetByProject, *http.Response, error) {
 			return &sonar.QualitygatesGetByProject{
 				QualityGate: sonar.ProjectQualityGate{Name: "Sonar way"},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	qpClient := &fake.MockQualityProfilesClient{
@@ -190,7 +175,7 @@ func successfulObserveMocks() (*fake.MockProjectsClient, *fake.MockProjectLinksC
 				Profiles: []sonar.QualityProfile{
 					{Key: "java-profile", Name: "Java Default", Language: "java"},
 				},
-			}, mockHTTPResponse(), nil
+			}, controllertest.Response(http.StatusOK), nil
 		},
 	}
 	tagsClient := &fake.MockProjectTagsClient{}
@@ -260,7 +245,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				p.SearchFn = func(opt *sonar.ProjectsSearchOptions) (*sonar.ProjectsSearch, *http.Response, error) {
-					return &sonar.ProjectsSearch{Components: []sonar.ProjectSearchComponent{}}, mockHTTPResponse(), nil
+					return &sonar.ProjectsSearch{Components: []sonar.ProjectSearchComponent{}}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -284,7 +269,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 						Components: []sonar.ProjectSearchComponent{
 							{Key: "other-key", Name: "other"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -462,7 +447,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 							{Key: "uuid-3", Name: "Sonar way", Language: "ts"},
 							{Key: "uuid-4", Name: "Sonar way", Language: "py"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -494,7 +479,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 						Links: []sonar.ProjectLink{
 							{ID: "link-uuid-1", Name: "GitHub Repository", Type: "", URL: "https://github.com/crossplane-contrib/provider-sonarqube"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -526,7 +511,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 						Links: []sonar.ProjectLink{
 							{ID: "link-uuid-1", Name: "GitHub Repository", URL: "https://github.com/old-url"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -585,7 +570,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 						Links: []sonar.ProjectLink{
 							{ID: "link-uuid-1", Name: "GitHub Repository", Type: "", URL: "https://github.com/crossplane-contrib/provider-sonarqube"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -622,7 +607,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 					return &sonar.NewCodePeriodsShow{
 						Type:  "NUMBER_OF_DAYS",
 						Value: "30",
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -658,7 +643,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 							{Name: "main", IsMain: true, ExcludedFromPurge: true},
 							{Name: "release"},
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -687,7 +672,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 				alm.GetBindingFn = func(opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
 					return &sonar.AlmSettingsGetBinding{
 						Alm: "github", Key: "gh", Repository: "org/repo",
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -719,7 +704,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 				alm.GetBindingFn = func(opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
 					return &sonar.AlmSettingsGetBinding{
 						Alm: "github", Key: "gh", Repository: "org/old-repo",
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -749,7 +734,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test with man
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := successfulObserveMocks()
 				alm.GetBindingFn = func(opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
-					return nil, mockHTTPResponse(), errors.New("alm binding error")
+					return nil, controllertest.Response(http.StatusOK), errors.New("alm binding error")
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -839,7 +824,7 @@ func TestCreate(t *testing.T) {
 				p.CreateFn = func(opt *sonar.ProjectsCreateOptions) (*sonar.ProjectsCreate, *http.Response, error) {
 					return &sonar.ProjectsCreate{
 						Project: sonar.Project{Key: "test-key"},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -989,7 +974,7 @@ func TestUpdate(t *testing.T) { //nolint:maintidx // table-driven test with many
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				p.UpdateVisibilityFn = func(opt *sonar.ProjectsUpdateVisibilityOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -1194,7 +1179,7 @@ func TestUpdate(t *testing.T) { //nolint:maintidx // table-driven test with many
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				alm.SetGithubBindingFn = func(opt *sonar.AlmSettingsSetGithubBindingOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -1222,7 +1207,7 @@ func TestUpdate(t *testing.T) { //nolint:maintidx // table-driven test with many
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				alm.SetGithubBindingFn = func(opt *sonar.AlmSettingsSetGithubBindingOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -1255,7 +1240,7 @@ func TestUpdate(t *testing.T) { //nolint:maintidx // table-driven test with many
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				alm.DeleteBindingFn = func(opt *sonar.AlmSettingsDeleteBindingOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -1454,7 +1439,7 @@ func TestDelete(t *testing.T) {
 			ext: func() *external {
 				p, l, b, n, q, qp, tg, alm := defaultMockClients()
 				p.DeleteFn = func(opt *sonar.ProjectsDeleteOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				}
 
 				return newTestExternalClient(p, l, b, n, q, qp, tg, alm)
@@ -1485,19 +1470,6 @@ func TestDelete(t *testing.T) {
 				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
 			}
 		})
-	}
-}
-
-// TestDisconnect tests the Disconnect method.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	p, l, b, n, q, qp, tg, alm := defaultMockClients()
-	ext := newTestExternalClient(p, l, b, n, q, qp, tg, alm)
-
-	err := ext.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() unexpected error: %v", err)
 	}
 }
 
@@ -1693,10 +1665,10 @@ func TestObserveContainsAiCode(t *testing.T) {
 				read = true
 
 				if tc.getErr != nil {
-					return nil, mockHTTPResponseNotFound(), tc.getErr
+					return nil, controllertest.Response(http.StatusNotFound), tc.getErr
 				}
 
-				return &sonar.ProjectsContainsAiCode{ContainsAiCode: tc.actual}, mockHTTPResponse(), nil
+				return &sonar.ProjectsContainsAiCode{ContainsAiCode: tc.actual}, controllertest.Response(http.StatusOK), nil
 			}
 
 			client := newTestExternalClient(projects, links, branches, ncp, gates, profiles, tags, alm)
@@ -1772,7 +1744,7 @@ func TestUpdateContainsAiCode(t *testing.T) {
 					return nil, tc.setErr
 				}
 
-				return mockHTTPResponse(), nil
+				return controllertest.Response(http.StatusOK), nil
 			}
 
 			client := newTestExternalClient(projects, links, branches, ncp, gates, profiles, tags, alm)
@@ -1787,4 +1759,11 @@ func TestUpdateContainsAiCode(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

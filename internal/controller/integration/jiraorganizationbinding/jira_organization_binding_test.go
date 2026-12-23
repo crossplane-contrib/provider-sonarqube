@@ -20,7 +20,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 	"time"
 
@@ -31,15 +30,10 @@ import (
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
-	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	sonarfake "github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
@@ -94,18 +88,6 @@ func failingGet(status int) *sonarfake.MockJiraClient {
 	}
 }
 
-// checkError verifies that err matches the wanted substring.
-func checkError(t *testing.T, want string, err error) {
-	t.Helper()
-
-	switch {
-	case want == "" && err != nil:
-		t.Errorf("unexpected error: %v", err)
-	case want != "" && (err == nil || !strings.Contains(err.Error(), want)):
-		t.Errorf("error = %v, want substring %q", err, want)
-	}
-}
-
 // TestObserve tests Observe.
 func TestObserve(t *testing.T) {
 	t.Parallel()
@@ -148,7 +130,7 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 
 			got, err := e.Observe(context.Background(), tc.binding)
-			checkError(t, tc.wantErr, err)
+			controllertest.CheckError(t, "Observe", tc.wantErr, err)
 
 			if diff := cmp.Diff(tc.want, got); diff != "" {
 				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
@@ -188,7 +170,7 @@ func TestCreate(t *testing.T) {
 			binding := newBinding("", nil)
 
 			_, err := e.Create(context.Background(), binding)
-			checkError(t, tc.wantErr, err)
+			controllertest.CheckError(t, "Create", tc.wantErr, err)
 
 			if meta.GetExternalName(binding) != "" {
 				t.Error("Create() must not set the external name")
@@ -233,7 +215,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Update(context.Background(), newBinding(testID, tc.shared))
-			checkError(t, tc.wantErr, err)
+			controllertest.CheckError(t, "Update", tc.wantErr, err)
 		})
 	}
 }
@@ -280,7 +262,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Delete(context.Background(), newBinding(tc.externalName, nil))
-			checkError(t, tc.wantErr, err)
+			controllertest.CheckError(t, "Delete", tc.wantErr, err)
 
 			if deleted != tc.wantDeleted {
 				t.Errorf("deleted = %t, want %t", deleted, tc.wantDeleted)
@@ -294,110 +276,9 @@ func TestDelete(t *testing.T) {
 	}
 }
 
-// TestConnect tests Connect.
-func TestConnect(t *testing.T) {
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
 	t.Parallel()
 
-	scheme := runtimeScheme(t)
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "config", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000/api",
-			Token: &apisv1alpha1.ProviderCredentials{
-				Source: xpv1.CredentialsSourceSecret,
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{
-						SecretReference: xpv1.SecretReference{Name: "token", Namespace: "default"},
-						Key:             "token",
-					},
-				},
-			},
-		},
-	}
-	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Name: "token", Namespace: "default"},
-		Data:       map[string][]byte{"token": []byte("value")},
-	}
-
-	cases := map[string]struct {
-		providerConfig string
-		wantErr        string
-	}{
-		"Connected":             {providerConfig: "config"},
-		"MissingProviderConfig": {providerConfig: "missing", wantErr: generic.ErrGetPC},
-	}
-
-	for name, tc := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig.DeepCopy(), secret.DeepCopy()).Build()
-			c := newController().Connector(kube)
-
-			binding := newBinding(testID, nil)
-			binding.SetUID("uid")
-			binding.Spec.ProviderConfigReference = &xpv1.ProviderConfigReference{Kind: "ProviderConfig", Name: tc.providerConfig}
-
-			_, err := c.Connect(context.Background(), binding)
-			checkError(t, tc.wantErr, err)
-		})
-	}
-
-	t.Run("UsageError", func(t *testing.T) {
-		t.Parallel()
-
-		kube := fake.NewClientBuilder().WithScheme(scheme).Build()
-		c := newController().Connector(kube)
-
-		_, err := c.Connect(context.Background(), newBinding(testID, nil))
-		checkError(t, generic.ErrTrackPCUsage, err)
-	})
-}
-
-// runtimeScheme returns a scheme holding the types Connect reads.
-func runtimeScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-	for _, add := range []func(*runtime.Scheme) error{corev1.AddToScheme, apisv1alpha1.SchemeBuilder.AddToScheme, v1alpha1.SchemeBuilder.AddToScheme} {
-		err := add(scheme)
-		if err != nil {
-			t.Fatalf("AddToScheme() unexpected error: %v", err)
-		}
-	}
-
-	return scheme
-}
-
-// mockGate records the GVKs registered with the feature gate.
-type mockGate struct {
-	gvks []schema.GroupVersionKind
-}
-
-// Register implements the gate interface.
-func (m *mockGate) Register(_ func(), gvks ...schema.GroupVersionKind) {
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set implements the gate interface.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return true
-}
-
-// TestSetupGated tests SetupGated.
-func TestSetupGated(t *testing.T) {
-	t.Parallel()
-
-	gate := &mockGate{}
-	options := helpers.Options{}
-	options.Gate = gate
-
-	err := SetupGated(nil, options)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if diff := cmp.Diff([]schema.GroupVersionKind{v1alpha1.JiraOrganizationBindingGroupVersionKind}, gate.gvks); diff != "" {
-		t.Errorf("SetupGated() GVKs mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

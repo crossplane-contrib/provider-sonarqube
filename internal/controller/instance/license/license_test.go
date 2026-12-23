@@ -24,7 +24,6 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -33,72 +32,20 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	fakekube "sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	instance "github.com/crossplane/provider-sonarqube/internal/clients/instance"
-	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
-	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
 	// testLicenseKey is the desired license key referenced by LicenseKeySecretRef.
 	testLicenseKey = "test-license-key-abc123"
 )
-
-// mockGate is a mock implementation of the feature gate interface.
-type mockGate struct {
-	registered bool
-	callback   func()
-	gvks       []schema.GroupVersionKind
-}
-
-// Register registers a callback with the mock gate.
-func (m *mockGate) Register(callback func(), gvks ...schema.GroupVersionKind) {
-	m.registered = true
-	m.callback = callback
-	m.gvks = append(m.gvks, gvks...)
-}
-
-// Set sets a feature gate status in the mock.
-func (m *mockGate) Set(_ schema.GroupVersionKind, _ bool) bool {
-	return false
-}
-
-// mockHTTPResponse creates a mock HTTP response with the given status code.
-func mockHTTPResponse(statusCode int) *http.Response {
-	return &http.Response{StatusCode: statusCode, Body: http.NoBody}
-}
-
-// checkError checks if an error matches expectations.
-func checkError(t *testing.T, method, wantErrSubstr string, gotErr error) {
-	t.Helper()
-
-	if wantErrSubstr == "" && gotErr == nil {
-		return
-	}
-
-	if wantErrSubstr == "" && gotErr != nil {
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-
-		return
-	}
-
-	if wantErrSubstr != "" && gotErr == nil {
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErrSubstr)
-
-		return
-	}
-
-	if !strings.Contains(gotErr.Error(), wantErrSubstr) {
-		t.Errorf("%s() error mismatch: want %q, got %q", method, wantErrSubstr, gotErr.Error())
-	}
-}
 
 // secretRef builds a LocalSecretKeySelector read from the License namespace.
 func secretRef(name, key string) *xpv1.LocalSecretKeySelector {
@@ -203,7 +150,7 @@ func TestCreate(t *testing.T) {
 						t.Fatalf("Create() unexpected options: %+v", opt)
 					}
 
-					return mockHTTPResponse(http.StatusOK), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestLicense("", licenseKeyRef)},
@@ -228,7 +175,7 @@ func TestCreate(t *testing.T) {
 			e := &external{kube: kubeClient, client: tc.client}
 
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
-			checkError(t, "Create", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -293,7 +240,7 @@ func TestUpdate(t *testing.T) {
 						t.Fatalf("Update() unexpected options: %+v", opt)
 					}
 
-					return mockHTTPResponse(http.StatusOK), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, licenseKeyRef)},
@@ -318,7 +265,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{kube: kubeClient, client: tc.client}
 
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
-			checkError(t, "Update", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -362,7 +309,7 @@ func TestDelete(t *testing.T) {
 		"Success": {
 			client: &fake.MockLicensesClient{
 				UnsetLicenseFn: func() (*http.Response, error) {
-					return mockHTTPResponse(http.StatusOK), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			},
 			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
@@ -376,7 +323,7 @@ func TestDelete(t *testing.T) {
 
 			e := &external{client: tc.client}
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
-			checkError(t, "Delete", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -387,169 +334,6 @@ func TestDelete(t *testing.T) {
 			}
 		})
 	}
-}
-
-// TestDisconnect verifies Disconnect returns nil.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := &external{}
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() error = %v, want nil", err)
-	}
-}
-
-// newScheme creates a runtime.Scheme with all required types registered.
-func newScheme(t *testing.T) *runtime.Scheme {
-	t.Helper()
-
-	scheme := runtime.NewScheme()
-
-	err := apisv1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(apisv1alpha1) unexpected error: %v", err)
-	}
-
-	err = v1alpha1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(v1alpha1) unexpected error: %v", err)
-	}
-
-	err = corev1.SchemeBuilder.AddToScheme(scheme)
-	if err != nil {
-		t.Fatalf("AddToScheme(corev1) unexpected error: %v", err)
-	}
-
-	return scheme
-}
-
-// TestConnectTrackUsageError verifies Connect returns an error when usage
-// tracking fails.
-func TestConnectTrackUsageError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	lic := newTestLicense(externalLicenseName, nil)
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), lic)
-	checkError(t, "Connect", generic.ErrTrackPCUsage, err)
-}
-
-// TestConnectGetConfigError verifies Connect returns an error when the
-// ProviderConfig is missing.
-func TestConnectGetConfigError(t *testing.T) {
-	t.Parallel()
-
-	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-	lic := newTestLicense(externalLicenseName, nil)
-	lic.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	_, err := c.Connect(context.Background(), lic)
-	checkError(t, "Connect", generic.ErrGetPC, err)
-}
-
-// TestConnectSuccess verifies Connect returns a valid ExternalClient on
-// success.
-func TestConnectSuccess(t *testing.T) {
-	t.Parallel()
-
-	providerConfig := &apisv1alpha1.ProviderConfig{
-		ObjectMeta: metav1.ObjectMeta{Name: "pc", Namespace: "default"},
-		Spec: apisv1alpha1.ProviderConfigSpec{
-			BaseURL: "http://localhost:9000",
-			Token: &apisv1alpha1.ProviderCredentials{
-				CommonCredentialSelectors: xpv1.CommonCredentialSelectors{
-					SecretRef: &xpv1.SecretKeySelector{SecretReference: xpv1.SecretReference{Name: "provider-secret", Namespace: "default"}, Key: "token"},
-				},
-				Source: xpv1.CredentialsSourceSecret,
-			},
-		},
-	}
-
-	secret := testSecret("provider-secret", "default", "token", "provider-token")
-
-	kubeClient := fakekube.NewClientBuilder().
-		WithScheme(newScheme(t)).
-		WithObjects(providerConfig, secret).
-		Build()
-
-	lic := newTestLicense(externalLicenseName, nil)
-	lic.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
-
-	c := newController().Connector(kubeClient)
-
-	ext, err := c.Connect(context.Background(), lic)
-	if err != nil {
-		t.Fatalf("Connect() unexpected error: %v", err)
-	}
-
-	if ext == nil {
-		t.Fatal("Connect() expected non-nil ExternalClient")
-	}
-}
-
-// TestSetupGatedRegistersLicenseGVK verifies SetupGated registers the
-// License GVK.
-func TestSetupGatedRegistersLicenseGVK(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if !g.registered {
-		t.Fatal("SetupGated() expected Gate.Register to be called")
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected a non-nil callback")
-	}
-
-	if len(g.gvks) != 1 {
-		t.Fatalf("SetupGated() registered %d GVKs, want 1", len(g.gvks))
-	}
-
-	if diff := cmp.Diff(v1alpha1.LicenseGroupVersionKind, g.gvks[0]); diff != "" {
-		t.Fatalf("SetupGated() GVK mismatch (-want +got):\n%s", diff)
-	}
-}
-
-// TestSetupGatedCallbackPanicsWhenSetupFails tests that the SetupGated
-// callback panics when the underlying Setup call fails.
-func TestSetupGatedCallbackPanicsWhenSetupFails(t *testing.T) {
-	t.Parallel()
-
-	g := &mockGate{}
-	o := helpers.Options{Options: controller.DefaultOptions()}
-	o.Gate = g
-
-	err := SetupGated(nil, o)
-	if err != nil {
-		t.Fatalf("SetupGated() unexpected error: %v", err)
-	}
-
-	if g.callback == nil {
-		t.Fatal("SetupGated() expected callback to be registered")
-	}
-
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected callback to panic when setup fails")
-		}
-	}()
-
-	g.callback()
 }
 
 // TestTransportErrorDoesNotLeakLicenseKey tests that a transport failure while
@@ -595,4 +379,11 @@ func TestTransportErrorDoesNotLeakLicenseKey(t *testing.T) {
 			t.Errorf("%s() error leaks the license key: %q", operation, gotErr.Error())
 		}
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

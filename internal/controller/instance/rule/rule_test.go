@@ -28,7 +28,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
@@ -40,41 +39,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
-
-// mockHTTPResponse returns a mock HTTP response for testing.
-func mockHTTPResponse() *http.Response {
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Status:     "200 OK",
-	}
-}
-
-// checkError verifies that an error matches expected behavior.
-func checkError(t *testing.T, method, wantErr string, gotErr error) {
-	t.Helper()
-
-	if wantErr == "" && gotErr == nil {
-		return
-	}
-
-	if wantErr == "" && gotErr != nil {
-		t.Errorf("%s() unexpected error: %v", method, gotErr)
-
-		return
-	}
-
-	if wantErr != "" && gotErr == nil {
-		t.Errorf("%s() expected error containing %q, got nil", method, wantErr)
-
-		return
-	}
-
-	if !strings.Contains(gotErr.Error(), wantErr) {
-		t.Errorf("%s() error mismatch: want error containing %q, got %q", method, wantErr, gotErr.Error())
-	}
-}
 
 // newTestRule creates a new Rule for testing with the given parameters.
 func newTestRule(externalName string, spec v1alpha1.RuleParameters) *v1alpha1.Rule {
@@ -165,7 +132,7 @@ func TestObserve(t *testing.T) {
 							Status:      "READY",
 							Severity:    "MAJOR",
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -197,7 +164,7 @@ func TestObserve(t *testing.T) {
 							Name:        "Different Name",
 							TemplateKey: "java:TemplateRule",
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -226,7 +193,7 @@ func TestObserve(t *testing.T) {
 							Key:    "custom:rule",
 							Status: sonar.RuleStatusRemoved,
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -247,7 +214,7 @@ func TestObserve(t *testing.T) {
 							TemplateKey: "java:TemplateRule",
 							Severity:    "MAJOR",
 						},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -277,7 +244,7 @@ func TestObserve(t *testing.T) {
 
 			got, err := tc.ext.Observe(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Observe", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -332,7 +299,7 @@ func TestCreate(t *testing.T) {
 				CreateFn: func(_ *sonar.RulesCreateOptions) (*sonar.RulesCreate, *http.Response, error) {
 					return &sonar.RulesCreate{
 						Rule: sonar.RulesDefinition{Key: "custom:rule"},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -348,7 +315,7 @@ func TestCreate(t *testing.T) {
 				CreateFn: func(_ *sonar.RulesCreateOptions) (*sonar.RulesCreate, *http.Response, error) {
 					return &sonar.RulesCreate{
 						Rule: sonar.RulesDefinition{Key: "custom:generated-key"},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -367,7 +334,7 @@ func TestCreate(t *testing.T) {
 
 			got, err := tc.ext.Create(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Create", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -419,7 +386,7 @@ func TestUpdate(t *testing.T) {
 				UpdateFn: func(_ *sonar.RulesUpdateOptions) (*sonar.RulesUpdate, *http.Response, error) {
 					return &sonar.RulesUpdate{
 						Rule: sonar.RulesDefinition{Key: "custom:rule"},
-					}, mockHTTPResponse(), nil
+					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -438,7 +405,7 @@ func TestUpdate(t *testing.T) {
 
 			got, err := tc.ext.Update(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Update", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
 				return
@@ -489,7 +456,7 @@ func TestDelete(t *testing.T) {
 		"SuccessfulDelete": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
 				DeleteFn: func(_ *sonar.RulesDeleteOptions) (*http.Response, error) {
-					return mockHTTPResponse(), nil
+					return controllertest.Response(http.StatusOK), nil
 				},
 			}),
 			args: args{
@@ -506,20 +473,8 @@ func TestDelete(t *testing.T) {
 
 			_, err := tc.ext.Delete(tc.args.ctx, tc.args.mg)
 
-			checkError(t, "Delete", tc.want.errSubstr, err)
+			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 		})
-	}
-}
-
-// TestDisconnect tests the Disconnect method for rules.
-func TestDisconnect(t *testing.T) {
-	t.Parallel()
-
-	e := newTestExternalClient(&fake.MockRulesClient{})
-
-	err := e.Disconnect(context.Background())
-	if err != nil {
-		t.Errorf("Disconnect() returned unexpected error: %v", err)
 	}
 }
 
@@ -539,7 +494,7 @@ func TestObserveSetsReadyCondition(t *testing.T) {
 				Key:         "custom:rule",
 				Name:        "Custom Rule",
 				TemplateKey: "java:TemplateRule",
-			}}, mockHTTPResponse(), nil
+			}}, controllertest.Response(http.StatusOK), nil
 		},
 	})
 
@@ -565,7 +520,7 @@ func TestDeleteClearsExternalNameWhenDeleted(t *testing.T) {
 	r := newTestRule("custom:rule", minimalRuleSpec())
 	e := newTestExternalClient(&fake.MockRulesClient{
 		DeleteFn: func(_ *sonar.RulesDeleteOptions) (*http.Response, error) {
-			return mockHTTPResponse(), nil
+			return controllertest.Response(http.StatusOK), nil
 		},
 	})
 
@@ -599,4 +554,11 @@ func TestDeleteClearsExternalNameOnNotFound(t *testing.T) {
 	if got := meta.GetExternalName(r); got != "" {
 		t.Fatalf("Delete() external name = %q, want empty", got)
 	}
+}
+
+// TestController tests the setup and the connector of the controller.
+func TestController(t *testing.T) {
+	t.Parallel()
+
+	controllertest.Run[*external](t, newController(), SetupGated)
 }

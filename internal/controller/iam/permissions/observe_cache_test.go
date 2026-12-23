@@ -28,6 +28,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache/cachetest"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 )
 
@@ -47,7 +48,7 @@ func serveGroups(groups *[]sonar.PermissionGroup, calls *int) func(*sonar.Permis
 		return &sonar.PermissionsGroups{
 			Groups: (*groups)[start:end],
 			Paging: sonar.Paging{PageIndex: opt.Page, PageSize: opt.PageSize, Total: int64(len(*groups))},
-		}, mockHTTPResponse(http.StatusOK), nil
+		}, controllertest.Response(http.StatusOK), nil
 	}
 }
 
@@ -105,12 +106,12 @@ func TestObserveAfterWritesUsesFreshPermissions(t *testing.T) {
 		AddGroupFn: func(opt *sonar.PermissionsAddGroupOptions) (*http.Response, error) {
 			groups = []sonar.PermissionGroup{{Name: opt.GroupName, Permissions: []string{opt.Permission}}}
 
-			return mockHTTPResponse(http.StatusNoContent), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 		RemoveGroupFn: func(opt *sonar.PermissionsRemoveGroupOptions) (*http.Response, error) {
 			groups = slices.DeleteFunc(groups, func(group sonar.PermissionGroup) bool { return group.Name == opt.GroupName })
 
-			return mockHTTPResponse(http.StatusNoContent), nil
+			return controllertest.Response(http.StatusNoContent), nil
 		},
 	}
 	e := &external{client: iam.NewCachedPermissionsClient(inner, scoped), cache: scoped}
