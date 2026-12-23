@@ -30,23 +30,17 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errNoGroupID indicates created Group has empty ID.
 	errNoGroupID = "created Group has empty ID"
 	// errDeleteGroup indicates Group deletion failed.
@@ -62,78 +56,29 @@ const (
 // SetupGated adds a controller that reconciles Group managed resources
 // with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Group controller"))
-		}
-	}, v1alpha1.GroupGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Group managed resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.GroupGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.Group](&connector{
-			kube:  mgr.GetClient(),
-			usage: resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.GroupList{})
-	if err != nil {
-		return err
+// newController returns the description of the Group controller.
+func newController() generic.Controller[*v1alpha1.Group] {
+	return generic.Controller[*v1alpha1.Group]{
+		GVK:    v1alpha1.GroupGroupVersionKind,
+		Object: &v1alpha1.Group{},
+		List:   &v1alpha1.GroupList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Group] {
+			return &external{
+				groupClient:       iam.NewGroupsClient(config),
+				permissionsClient: iam.NewPermissionsClient(config),
+				cache:             cache.ForConfig(config),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.GroupGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Group{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube  client.Client
-	usage *resource.ProviderConfigUsageTracker
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, group *v1alpha1.Group) (managed.TypedExternalClient[*v1alpha1.Group], error) {
-	err := c.usage.Track(ctx, group)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, group)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{
-		groupClient:       iam.NewGroupsClient(*config),
-		permissionsClient: iam.NewPermissionsClient(*config),
-		cache:             cache.ForConfig(*config),
-	}, nil
 }
 
 // external implements the ExternalClient interface for Group resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// groupClient is used to interact with SonarQube Group API
 	groupClient iam.GroupsClient
 	// permissionsClient is used to interact with SonarQube Permissions API for managing group permissions
@@ -277,11 +222,6 @@ func (c *external) Delete(ctx context.Context, group *v1alpha1.Group) (managed.E
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect closes the external client connection.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
 
 // addGroupPermissions adds a slice of permissions to a group using parallel

@@ -25,7 +25,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
@@ -40,8 +39,6 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/common"
-	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -328,13 +325,7 @@ func TestConnect(t *testing.T) {
 			t.Parallel()
 
 			kube := fakekube.NewClientBuilder().WithScheme(scheme).WithObjects(secret.DeepCopy(), providerConfig.DeepCopy()).Build()
-			c := &connector{
-				kube:  kube,
-				usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-				newServiceFn: func(common.Config) iam.DevOpsPermissionMappingsClient {
-					return &fake.MockDevOpsPermissionMappingsClient{}
-				},
-			}
+			c := newController().Connector(kube)
 			mapping := newMapping("custom")
 			mapping.UID = "uid"
 			mapping.Spec.ProviderConfigReference = &xpv1.ProviderConfigReference{Kind: "ProviderConfig", Name: tc.configName}
@@ -402,7 +393,7 @@ func TestSetup(t *testing.T) {
 		t.Fatalf("NewManager() error = %v", err)
 	}
 
-	err = Setup(mgr, helpers.Options{Options: controller.DefaultOptions()})
+	err = newController().Setup(mgr, helpers.Options{Options: controller.DefaultOptions()})
 	if err != nil {
 		t.Errorf("Setup() error = %v", err)
 	}

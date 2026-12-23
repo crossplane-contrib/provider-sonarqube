@@ -20,6 +20,7 @@ package alm
 
 import (
 	"context"
+	stderrors "errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -27,7 +28,6 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -37,20 +37,14 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
-const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
-	// errExternalNameNotSet indicates the external name is not set.
-	errExternalNameNotSet = "external name is not set for %s resource %s"
-)
+// errExternalNameNotSet indicates the external name is not set.
+const errExternalNameNotSet = "external name is not set for %s resource %s"
 
 // credential is a secret value sent to SonarQube with an ALM setting.
 type credential struct {
@@ -102,88 +96,35 @@ type kind[T resource.ModernManaged] struct {
 
 // SetupGated adds the controllers of every ALM kind with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	setupGated(mgr, options, azure())
-	setupGated(mgr, options, bitbucket())
-	setupGated(mgr, options, bitbucketCloud())
-	setupGated(mgr, options, gitHub())
-	setupGated(mgr, options, gitLab())
-
-	return nil
-}
-
-// setupGated registers the setup of the controller of almKind with the gate.
-// The registered callback panics if the setup fails.
-func setupGated[T resource.ModernManaged](mgr ctrl.Manager, options helpers.Options, almKind kind[T]) {
-	options.Gate.Register(func() {
-		err := setup(mgr, options, almKind)
-		if err != nil {
-			panic(errors.Wrapf(err, "cannot setup %s controller", almKind.gvk.Kind))
-		}
-	}, almKind.gvk)
-}
-
-// setup adds a controller that reconciles the managed resources of almKind.
-func setup[T resource.ModernManaged](mgr ctrl.Manager, options helpers.Options, almKind kind[T]) error {
-	name := managed.ControllerName(almKind.gvk.GroupKind().String())
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[T](&connector[T]{
-			kind:  almKind,
-			kube:  mgr.GetClient(),
-			usage: resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-		}),
-		helpers.WithSpecExternalName(mgr.GetClient(), almKind.key),
+	return stderrors.Join(
+		azure().controller().SetupGated(mgr, options),
+		bitbucket().controller().SetupGated(mgr, options),
+		bitbucketCloud().controller().SetupGated(mgr, options),
+		gitHub().controller().SetupGated(mgr, options),
+		gitLab().controller().SetupGated(mgr, options),
 	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, almKind.list)
-	if err != nil {
-		return err
-	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(almKind.gvk), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(almKind.object).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
 }
 
-// connector produces an external client when its Connect method is called.
-type connector[T resource.ModernManaged] struct {
-	kind  kind[T]
-	kube  client.Client
-	usage *resource.ProviderConfigUsageTracker
-}
-
-// Connect tracks the use of the ProviderConfig of the resource, and returns an
-// external client using its credentials.
-func (c *connector[T]) Connect(ctx context.Context, setting T) (managed.TypedExternalClient[T], error) {
-	err := c.usage.Track(ctx, setting)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
+// controller returns the description of the controller of the kind.
+func (k kind[T]) controller() generic.Controller[T] {
+	return generic.Controller[T]{
+		GVK:    k.gvk,
+		Object: k.object,
+		List:   k.list,
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[T] {
+			return &external[T]{kind: k, kubeClient: kube, settingsClient: integration.NewALMSettingsClient(config)}
+		},
+		Options: func(kube client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{helpers.WithSpecExternalName(kube, k.key)}
+		},
 	}
-
-	config, err := common.GetConfig(ctx, c.kube, setting)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.New(errGetPC)
-	}
-
-	return &external[T]{
-		kind:           c.kind,
-		kubeClient:     c.kube,
-		settingsClient: integration.NewALMSettingsClient(*config),
-	}, nil
 }
 
 // external observes and manipulates the ALM settings of one kind. It
 // implements managed.TypedExternalClient.
 type external[T resource.ModernManaged] struct {
+	generic.NopDisconnecter
+
 	kind           kind[T]
 	kubeClient     client.Client
 	settingsClient integration.ALMSettingsClient
@@ -299,11 +240,6 @@ func (c *external[T]) Delete(ctx context.Context, setting T) (managed.ExternalDe
 	helpers.CloseBody(resp)
 
 	return managed.ExternalDelete{}, errors.Wrapf(err, "cannot delete %s resource in SonarQube API", c.kind.gvk.Kind)
-}
-
-// Disconnect does nothing, as connections are shared between clients.
-func (c *external[T]) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // readCredentials returns the credentials referenced by the resource. It

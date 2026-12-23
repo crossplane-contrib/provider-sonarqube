@@ -44,6 +44,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -632,21 +633,17 @@ func (f fixture[T]) testConnect(t *testing.T) {
 			},
 		},
 	).Build()
-	c := &connector[T]{
-		kind:  f.kind,
-		kube:  kube,
-		usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := f.kind.controller().Connector(kube)
 
 	mg := f.newResource()
 
 	_, err := c.Connect(context.Background(), mg)
-	checkError(t, err, errTrackPCUsage)
+	checkError(t, err, generic.ErrTrackPCUsage)
 
 	mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing", Kind: "ProviderConfig"})
 
 	_, err = c.Connect(context.Background(), mg)
-	checkError(t, err, errGetPC)
+	checkError(t, err, generic.ErrGetPC)
 
 	mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 

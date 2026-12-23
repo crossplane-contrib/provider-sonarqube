@@ -22,26 +22,20 @@ import (
 	"context"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errObserveMapping indicates the permission mappings could not be read.
 	errObserveMapping = "cannot get DevOps platform permission mappings"
 	// errCreateMapping indicates permission mapping creation failed.
@@ -58,80 +52,36 @@ const (
 // SetupGated adds a controller that reconciles DevOpsPermissionMapping managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup DevOpsPermissionMapping controller"))
-		}
-	}, v1alpha1.DevOpsPermissionMappingGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles DevOpsPermissionMapping managed
-// resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.DevOpsPermissionMappingGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.DevOpsPermissionMapping](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: iam.NewDevOpsPermissionMappingsClient,
-		}),
+// newController returns the description of the DevOpsPermissionMapping
+// controller.
+func newController() generic.Controller[*v1alpha1.DevOpsPermissionMapping] {
+	return generic.Controller[*v1alpha1.DevOpsPermissionMapping]{
+		GVK:    v1alpha1.DevOpsPermissionMappingGroupVersionKind,
+		Object: &v1alpha1.DevOpsPermissionMapping{},
+		List:   &v1alpha1.DevOpsPermissionMappingList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.DevOpsPermissionMapping] {
+			return &external{client: iam.NewDevOpsPermissionMappingsClient(config)}
+		},
 		// The external name is the role, never metadata.name: a resource named
 		// after a role must not take over its mapping.
-		helpers.WithSpecExternalName(mgr.GetClient(), func(mg *v1alpha1.DevOpsPermissionMapping) string {
-			return mg.Spec.ForProvider.Role
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.DevOpsPermissionMappingList{})
-	if err != nil {
-		return err
+		Options: func(kube client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				helpers.WithSpecExternalName(kube, func(mapping *v1alpha1.DevOpsPermissionMapping) string {
+					return mapping.Spec.ForProvider.Role
+				}),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.DevOpsPermissionMappingGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.DevOpsPermissionMapping{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) iam.DevOpsPermissionMappingsClient
-}
-
-// Connect tracks the ProviderConfig usage and builds a client from the
-// ProviderConfig of the managed resource.
-func (c *connector) Connect(ctx context.Context, mapping *v1alpha1.DevOpsPermissionMapping) (managed.TypedExternalClient[*v1alpha1.DevOpsPermissionMapping], error) {
-	err := c.usage.Track(ctx, mapping)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, mapping)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for
 // DevOpsPermissionMapping resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// client is used to interact with the SonarQube permission mapping API.
 	client iam.DevOpsPermissionMappingsClient
 }
@@ -224,9 +174,4 @@ func (c *external) Delete(ctx context.Context, mapping *v1alpha1.DevOpsPermissio
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
