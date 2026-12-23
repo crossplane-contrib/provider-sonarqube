@@ -27,7 +27,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
@@ -38,8 +37,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/common"
-	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	sonarfake "github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -326,7 +324,7 @@ func TestConnect(t *testing.T) {
 		wantErr        string
 	}{
 		"Connected":             {providerConfig: "config"},
-		"MissingProviderConfig": {providerConfig: "missing", wantErr: errGetPC},
+		"MissingProviderConfig": {providerConfig: "missing", wantErr: generic.ErrGetPC},
 	}
 
 	for name, tc := range cases {
@@ -334,11 +332,7 @@ func TestConnect(t *testing.T) {
 			t.Parallel()
 
 			kube := fake.NewClientBuilder().WithScheme(scheme).WithObjects(providerConfig.DeepCopy(), secret.DeepCopy()).Build()
-			c := &connector{
-				kube:         kube,
-				usage:        resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-				newServiceFn: func(common.Config) integration.JiraClient { return &sonarfake.MockJiraClient{} },
-			}
+			c := newController().Connector(kube)
 
 			binding := newBinding(testID, nil)
 			binding.SetUID("uid")
@@ -353,10 +347,10 @@ func TestConnect(t *testing.T) {
 		t.Parallel()
 
 		kube := fake.NewClientBuilder().WithScheme(scheme).Build()
-		c := &connector{kube: kube, usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), newBinding(testID, nil))
-		checkError(t, errTrackPCUsage, err)
+		checkError(t, generic.ErrTrackPCUsage, err)
 	})
 }
 

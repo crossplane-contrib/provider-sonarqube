@@ -24,9 +24,7 @@ import (
 	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
@@ -34,17 +32,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errSearchConfigurations indicates the GitHub configurations search
 	// failed.
 	errSearchConfigurations = "cannot search GitHub configurations"
@@ -81,83 +75,33 @@ const (
 // SetupGated adds a controller that reconciles GitHubConfiguration managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup GitHubConfiguration controller"))
-		}
-	}, v1alpha1.GitHubConfigurationGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles GitHubConfiguration managed
-// resources.
-//
-// The external name is the ID SonarQube assigns to the configuration, so
-// the default initializer, which would set it to the resource name, is
-// disabled. As SonarQube supports a single GitHub configuration per
-// instance, a resource without an external name adopts the existing one:
-// a creation whose result was lost is found again, which makes the external
-// name deterministic.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.GitHubConfigurationGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.GitHubConfiguration](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: integration.NewGitHubConfigurationsClient,
-		}),
-		managed.WithInitializers(),
-		managed.WithDeterministicExternalName(true),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.GitHubConfigurationList{})
-	if err != nil {
-		return err
+// newController returns the description of the GitHubConfiguration
+// controller.
+func newController() generic.Controller[*v1alpha1.GitHubConfiguration] {
+	return generic.Controller[*v1alpha1.GitHubConfiguration]{
+		GVK:    v1alpha1.GitHubConfigurationGroupVersionKind,
+		Object: &v1alpha1.GitHubConfiguration{},
+		List:   &v1alpha1.GitHubConfigurationList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.GitHubConfiguration] {
+			return &external{kubeClient: kube, client: integration.NewGitHubConfigurationsClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				managed.WithInitializers(),
+				managed.WithDeterministicExternalName(true),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.GitHubConfigurationGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.GitHubConfiguration{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) integration.GitHubConfigurationsClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, configuration *v1alpha1.GitHubConfiguration) (managed.TypedExternalClient[*v1alpha1.GitHubConfiguration], error) {
-	err := c.usage.Track(ctx, configuration)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, configuration)
-	if err != nil || config == nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	return &external{kubeClient: c.kube, client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for GitHubConfiguration
 // resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kubeClient client.Client
 	client     integration.GitHubConfigurationsClient
 }
@@ -295,11 +239,6 @@ func (c *external) Delete(ctx context.Context, configuration *v1alpha1.GitHubCon
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // credentialsConnectionDetails returns the connection details saving the

@@ -22,26 +22,20 @@ import (
 	"context"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errGetBinding indicates the organization binding retrieval failed.
 	errGetBinding = "cannot get Jira organization binding"
 	// errUpdateBinding indicates the organization binding update failed.
@@ -66,78 +60,35 @@ const (
 // SetupGated adds a controller that reconciles JiraOrganizationBinding managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup JiraOrganizationBinding controller"))
-		}
-	}, v1alpha1.JiraOrganizationBindingGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles JiraOrganizationBinding managed
-// resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.JiraOrganizationBindingGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		// No initializer: the default one would use the resource name as the
-		// external name, and a resource named like the binding ID would take
-		// over an existing binding.
-		managed.WithInitializers(),
-		managed.WithTypedExternalConnector[*v1alpha1.JiraOrganizationBinding](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: integration.NewJiraClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.JiraOrganizationBindingList{})
-	if err != nil {
-		return err
+// newController returns the description of the JiraOrganizationBinding
+// controller.
+func newController() generic.Controller[*v1alpha1.JiraOrganizationBinding] {
+	return generic.Controller[*v1alpha1.JiraOrganizationBinding]{
+		GVK:    v1alpha1.JiraOrganizationBindingGroupVersionKind,
+		Object: &v1alpha1.JiraOrganizationBinding{},
+		List:   &v1alpha1.JiraOrganizationBindingList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.JiraOrganizationBinding] {
+			return &external{client: integration.NewJiraClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				// No initializer: the default one would use the resource name as the
+				// external name, and a resource named like the binding ID would take
+				// over an existing binding.
+				managed.WithInitializers(),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.JiraOrganizationBindingGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.JiraOrganizationBinding{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) integration.JiraClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, binding *v1alpha1.JiraOrganizationBinding) (managed.TypedExternalClient[*v1alpha1.JiraOrganizationBinding], error) {
-	err := c.usage.Track(ctx, binding)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, binding)
-	if err != nil || config == nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	return &external{client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for
 // JiraOrganizationBinding resources.
 type external struct {
+	generic.NopDisconnecter
+
 	client integration.JiraClient
 }
 
@@ -248,11 +199,6 @@ func (c *external) Delete(ctx context.Context, binding *v1alpha1.JiraOrganizatio
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // getBinding returns the organization binding of SonarQube, or nil if there is

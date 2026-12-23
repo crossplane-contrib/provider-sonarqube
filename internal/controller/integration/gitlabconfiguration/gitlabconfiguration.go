@@ -24,9 +24,7 @@ import (
 	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
@@ -34,17 +32,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errGetConfiguration indicates the GitLab configuration get call failed.
 	errGetConfiguration = "cannot get GitLab configuration"
 	// errSearchConfigurations indicates the GitLab configuration search call
@@ -94,78 +88,35 @@ const (
 // SetupGated adds a controller that reconciles GitLabConfiguration managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup GitLabConfiguration controller"))
-		}
-	}, v1alpha1.GitLabConfigurationGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles GitLabConfiguration managed
-// resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.GitLabConfigurationGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		// No initializer: the default one would use the resource name as the
-		// external name, and a resource named like the configuration ID would
-		// take over an existing configuration.
-		managed.WithInitializers(),
-		managed.WithTypedExternalConnector[*v1alpha1.GitLabConfiguration](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: integration.NewGitLabConfigurationsClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.GitLabConfigurationList{})
-	if err != nil {
-		return err
+// newController returns the description of the GitLabConfiguration
+// controller.
+func newController() generic.Controller[*v1alpha1.GitLabConfiguration] {
+	return generic.Controller[*v1alpha1.GitLabConfiguration]{
+		GVK:    v1alpha1.GitLabConfigurationGroupVersionKind,
+		Object: &v1alpha1.GitLabConfiguration{},
+		List:   &v1alpha1.GitLabConfigurationList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.GitLabConfiguration] {
+			return &external{kubeClient: kube, client: integration.NewGitLabConfigurationsClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				// No initializer: the default one would use the resource name as the
+				// external name, and a resource named like the configuration ID would
+				// take over an existing configuration.
+				managed.WithInitializers(),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.GitLabConfigurationGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.GitLabConfiguration{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) integration.GitLabConfigurationsClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, configuration *v1alpha1.GitLabConfiguration) (managed.TypedExternalClient[*v1alpha1.GitLabConfiguration], error) {
-	err := c.usage.Track(ctx, configuration)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, configuration)
-	if err != nil || config == nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	return &external{kubeClient: c.kube, client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for GitLabConfiguration
 // resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kubeClient client.Client
 	client     integration.GitLabConfigurationsClient
 }
@@ -324,11 +275,6 @@ func (c *external) Delete(ctx context.Context, configuration *v1alpha1.GitLabCon
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // readCredentials reads the application secret and, when referenced, the

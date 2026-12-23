@@ -27,7 +27,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
@@ -42,8 +41,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/common"
-	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -693,25 +691,25 @@ func TestConnect(t *testing.T) {
 		t.Parallel()
 
 		kube := fakekube.NewClientBuilder().WithScheme(runtime.NewScheme()).Build()
-		c := &connector{kube: kube, usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), newTestSlack(""))
 
-		checkError(t, "Connect", errTrackPCUsage, err)
+		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
 	})
 
 	t.Run("GetConfigError", func(t *testing.T) {
 		t.Parallel()
 
 		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		c := &connector{kube: kube, usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})}
+		c := newController().Connector(kube)
 
 		cr := newTestSlack("")
 		cr.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
 
 		_, err := c.Connect(context.Background(), cr)
 
-		checkError(t, "Connect", errGetPC, err)
+		checkError(t, "Connect", generic.ErrGetPC, err)
 	})
 
 	t.Run("Success", func(t *testing.T) {
@@ -742,13 +740,7 @@ func TestConnect(t *testing.T) {
 		cr := newTestSlack("")
 		cr.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-		c := &connector{
-			kube:  kube,
-			usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: func(_ common.Config) integration.SlackIntegrationsClient {
-				return &fake.MockSlackIntegrationsClient{}
-			},
-		}
+		c := newController().Connector(kube)
 
 		got, err := c.Connect(context.Background(), cr)
 		if err != nil {

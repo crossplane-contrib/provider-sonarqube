@@ -40,8 +40,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/common"
-	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -830,20 +829,20 @@ func TestConnect(t *testing.T) {
 		mg := newTestLLMProvider("")
 		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing", Kind: "ProviderConfig"})
 
-		c := &connector{kube: kube, usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), mg)
-		checkError(t, "Connect", errGetPC, err)
+		checkError(t, "Connect", generic.ErrGetPC, err)
 	})
 
 	t.Run("TrackUsageError", func(t *testing.T) {
 		t.Parallel()
 
 		kube := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
-		c := &connector{kube: kube, usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{})}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), newTestLLMProvider(""))
-		checkError(t, "Connect", errTrackPCUsage, err)
+		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
 	})
 
 	t.Run("Success", func(t *testing.T) {
@@ -869,11 +868,7 @@ func TestConnect(t *testing.T) {
 		mg := newTestLLMProvider("")
 		mg.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-		c := &connector{
-			kube:         kube,
-			usage:        resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: func(common.Config) integration.LLMConnectivityClient { return &fake.MockLLMConnectivityClient{} },
-		}
+		c := newController().Connector(kube)
 
 		got, err := c.Connect(context.Background(), mg)
 		if err != nil || got == nil {
