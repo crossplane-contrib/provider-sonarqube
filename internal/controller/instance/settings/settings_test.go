@@ -1134,8 +1134,7 @@ func TestDelete(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	client := &fake.MockSettingsClient{}
-	e := &external{settingsClient: client}
+	e := &external{}
 
 	err := e.Disconnect(context.Background())
 	if err != nil {

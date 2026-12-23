@@ -22,26 +22,20 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errExternalNameNotSet indicates the external name annotation is missing.
 	errExternalNameNotSet = "external name is not set for Application resource %s"
 
@@ -71,81 +65,33 @@ const (
 
 // SetupGated adds a controller that reconciles Application managed
 // resources with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Application controller"))
-		}
-	}, v1alpha1.ApplicationGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Application managed resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.ApplicationGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.Application](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: instance.NewApplicationsClient,
-			newReportsFn: instance.NewGovernanceReportsClient,
-		}),
-		helpers.WithSpecExternalName(mgr.GetClient(), func(mg *v1alpha1.Application) string {
-			return mg.Spec.ForProvider.Key
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.ApplicationList{})
-	if err != nil {
-		return err
+// newController returns the description of the Application controller.
+func newController() generic.Controller[*v1alpha1.Application] {
+	return generic.Controller[*v1alpha1.Application]{
+		GVK:    v1alpha1.ApplicationGroupVersionKind,
+		Object: &v1alpha1.Application{},
+		List:   &v1alpha1.ApplicationList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Application] {
+			return &external{client: instance.NewApplicationsClient(config), reports: instance.NewGovernanceReportsClient(config)}
+		},
+		Options: func(kube client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				helpers.WithSpecExternalName(kube, func(mg *v1alpha1.Application) string {
+					return mg.Spec.ForProvider.Key
+				}),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.ApplicationGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Application{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its
-// Connect method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) instance.ApplicationsClient
-	newReportsFn func(config common.Config) instance.GovernanceReportsClient
-}
-
-// Connect produces an ExternalClient by tracking ProviderConfig usage,
-// retrieving credentials, and constructing a SonarQube applications client.
-func (c *connector) Connect(ctx context.Context, application *v1alpha1.Application) (managed.TypedExternalClient[*v1alpha1.Application], error) {
-	err := c.usage.Track(ctx, application)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, application)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{client: svc, reports: c.newReportsFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for Application resources.
 type external struct {
+	generic.NopDisconnecter
+
 	client  instance.ApplicationsClient
 	reports instance.GovernanceReportsClient
 }
@@ -289,11 +235,6 @@ func (c *external) Delete(ctx context.Context, application *v1alpha1.Application
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // observeBranchProjects fetches the project branches used by each non-main

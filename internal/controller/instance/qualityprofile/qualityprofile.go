@@ -32,23 +32,16 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
-
 	// errCreateQualityProfile indicates QualityProfile creation failed.
 	errCreateQualityProfile = "cannot create SonarQube Quality Profile"
 	// errDefaultQualityProfile indicates setting default failed.
@@ -67,78 +60,29 @@ const (
 
 // SetupGated adds a controller that reconciles QualityProfile
 // managed resources with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup QualityProfile controller"))
-		}
-	}, v1alpha1.QualityProfileGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles QualityProfile managed resources.
-func Setup(mgr ctrl.Manager, opts helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.QualityProfileGroupKind)
-
-	options := helpers.ReconcilerOptions(mgr, name, opts,
-		managed.WithTypedExternalConnector[*v1alpha1.QualityProfile](&connector{
-			kube:  mgr.GetClient(),
-			usage: resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, opts, &v1alpha1.QualityProfileList{})
-	if err != nil {
-		return err
+// newController returns the description of the QualityProfile controller.
+func newController() generic.Controller[*v1alpha1.QualityProfile] {
+	return generic.Controller[*v1alpha1.QualityProfile]{
+		GVK:    v1alpha1.QualityProfileGroupVersionKind,
+		Object: &v1alpha1.QualityProfile{},
+		List:   &v1alpha1.QualityProfileList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.QualityProfile] {
+			return &external{
+				qualityProfilesClient: instance.NewQualityProfilesClient(config),
+				rulesClient:           instance.NewRulesClient(config),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.QualityProfileGroupVersionKind), options...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(opts.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.QualityProfile{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, opts.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube  client.Client
-	usage *resource.ProviderConfigUsageTracker
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, profile *v1alpha1.QualityProfile) (managed.TypedExternalClient[*v1alpha1.QualityProfile], error) {
-	err := c.usage.Track(ctx, profile)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, profile)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{
-		qualityProfilesClient: instance.NewQualityProfilesClient(*config),
-		rulesClient:           instance.NewRulesClient(*config),
-	}, nil
 }
 
 // external implements the SonarQube clients interface for QualityProfile.
 type external struct {
+	generic.NopDisconnecter
+
 	// qualityProfilesClient is used to interact with SonarQube Quality Profiles API
 	qualityProfilesClient instance.QualityProfilesClient
 	// rulesClient is used to interact with SonarQube Rules API
@@ -308,11 +252,6 @@ func (c *external) Delete(ctx context.Context, profile *v1alpha1.QualityProfile)
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect closes the external client connection.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
 
 // observeParent returns the name of the parent of the given Quality Profile.

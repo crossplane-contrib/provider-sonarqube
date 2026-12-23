@@ -26,7 +26,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
@@ -39,7 +38,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -272,12 +271,12 @@ func TestConnect(t *testing.T) {
 	}{
 		"TrackUsageError": {
 			mg:      newApplicationResource("test-application"),
-			wantErr: errTrackPCUsage,
+			wantErr: generic.ErrTrackPCUsage,
 		},
 		"GetConfigError": {
 			mg:      newApplicationResource("test-application"),
 			pcRef:   &xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"},
-			wantErr: errGetPC,
+			wantErr: generic.ErrGetPC,
 		},
 		"Success": {
 			mg:      newApplicationResource("test-application"),
@@ -296,12 +295,7 @@ func TestConnect(t *testing.T) {
 				tc.mg.SetProviderConfigReference(tc.pcRef)
 			}
 
-			c := &connector{
-				kube:         kubeClient,
-				usage:        resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-				newServiceFn: instance.NewApplicationsClient,
-				newReportsFn: instance.NewGovernanceReportsClient,
-			}
+			c := newController().Connector(kubeClient)
 
 			got, err := c.Connect(context.Background(), tc.mg)
 			if tc.wantErr != "" {

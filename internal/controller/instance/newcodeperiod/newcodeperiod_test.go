@@ -26,7 +26,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
@@ -39,7 +38,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
-	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -588,8 +587,7 @@ func TestDelete(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	client := &fake.MockNewCodePeriodsClient{}
-	e := &external{newCodePeriodsClient: client}
+	e := &external{}
 
 	err := e.Disconnect(context.Background())
 	if err != nil {
@@ -670,18 +668,15 @@ func TestConnectTrackUsageError(t *testing.T) {
 	kubeClient := fakekube.NewClientBuilder().WithScheme(newScheme(t)).Build()
 	ncp := newNewCodePeriodResource("test-new-code-period")
 
-	c := &connector{
-		kube:  kubeClient,
-		usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := newController().Connector(kubeClient)
 
 	_, err := c.Connect(context.Background(), ncp)
 	if err == nil {
 		t.Fatal("Connect() expected error, got nil")
 	}
 
-	if !strings.Contains(err.Error(), errTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), errTrackPCUsage)
+	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
+		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
 	}
 }
 
@@ -694,18 +689,15 @@ func TestConnectGetConfigError(t *testing.T) {
 	ncp := newNewCodePeriodResource("test-new-code-period")
 	ncp.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
 
-	c := &connector{
-		kube:  kubeClient,
-		usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := newController().Connector(kubeClient)
 
 	_, err := c.Connect(context.Background(), ncp)
 	if err == nil {
 		t.Fatal("Connect() expected error, got nil")
 	}
 
-	if !strings.Contains(err.Error(), errGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), errGetPC)
+	if !strings.Contains(err.Error(), generic.ErrGetPC) {
+		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
 	}
 }
 
@@ -742,11 +734,7 @@ func TestConnectSuccess(t *testing.T) {
 	ncp := newNewCodePeriodResource("test-new-code-period")
 	ncp.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-	c := &connector{
-		kube:         kubeClient,
-		usage:        resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-		newServiceFn: instance.NewNewCodePeriodsClient,
-	}
+	c := newController().Connector(kubeClient)
 
 	got, err := c.Connect(context.Background(), ncp)
 	if err != nil {
