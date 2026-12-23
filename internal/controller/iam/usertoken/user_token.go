@@ -21,26 +21,20 @@ import (
 	"context"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errObserveToken indicates UserToken observation failed.
 	errObserveToken = "cannot observe SonarQube UserToken"
 	// errCreateToken indicates UserToken creation failed.
@@ -58,73 +52,26 @@ const (
 
 // SetupGated adds a controller that reconciles UserToken managed resources
 // with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup UserToken controller"))
-		}
-	}, v1alpha1.UserTokenGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles UserToken managed resources.
-func Setup(mgr ctrl.Manager, opts helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.UserTokenGroupKind)
-
-	options := helpers.ReconcilerOptions(mgr, name, opts,
-		managed.WithTypedExternalConnector[*v1alpha1.UserToken](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: iam.NewUserTokensClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, opts, &v1alpha1.UserTokenList{})
-	if err != nil {
-		return err
+// newController returns the description of the UserToken controller.
+func newController() generic.Controller[*v1alpha1.UserToken] {
+	return generic.Controller[*v1alpha1.UserToken]{
+		GVK:    v1alpha1.UserTokenGroupVersionKind,
+		Object: &v1alpha1.UserToken{},
+		List:   &v1alpha1.UserTokenList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.UserToken] {
+			return &external{client: iam.NewUserTokensClient(config)}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.UserTokenGroupVersionKind), options...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(opts.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.UserToken{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, opts.GlobalRateLimiter))
-}
-
-// A connector produces an ExternalClient when its Connect method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) iam.UserTokensClient
-}
-
-// Connect produces an ExternalClient by tracking ProviderConfig usage,
-// retrieving credentials, and constructing a SonarQube user tokens client.
-func (c *connector) Connect(ctx context.Context, usertoken *v1alpha1.UserToken) (managed.TypedExternalClient[*v1alpha1.UserToken], error) {
-	err := c.usage.Track(ctx, usertoken)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, usertoken)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for UserToken resources.
 type external struct {
+	generic.NopDisconnecter
+
 	client iam.UserTokensClient
 }
 
@@ -237,9 +184,4 @@ func (c *external) Delete(ctx context.Context, usertoken *v1alpha1.UserToken) (m
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }

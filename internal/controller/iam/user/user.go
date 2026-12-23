@@ -26,24 +26,18 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errExternalNameNotSet indicates external name is not set.
 	errExternalNameNotSet = "external name is not set for User resource %s"
 	// errNoUserID indicates created User has empty ID.
@@ -55,79 +49,30 @@ const (
 
 // SetupGated adds a controller that reconciles User managed resources
 // with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup User controller"))
-		}
-	}, v1alpha1.UserGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup Controller follows established Crossplane pattern.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.UserGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.User](&connector{
-			kube:  mgr.GetClient(),
-			usage: resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.UserList{})
-	if err != nil {
-		return err
+// newController returns the description of the User controller.
+func newController() generic.Controller[*v1alpha1.User] {
+	return generic.Controller[*v1alpha1.User]{
+		GVK:    v1alpha1.UserGroupVersionKind,
+		Object: &v1alpha1.User{},
+		List:   &v1alpha1.UserList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.User] {
+			return &external{
+				kube:         kube,
+				usersClient:  iam.NewUsersClient(config),
+				groupsClient: iam.NewGroupsClient(config),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.UserGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.User{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube  client.Client
-	usage *resource.ProviderConfigUsageTracker
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, user *v1alpha1.User) (managed.TypedExternalClient[*v1alpha1.User], error) {
-	err := c.usage.Track(ctx, user)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, user)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	return &external{
-		kube:         c.kube,
-		usersClient:  iam.NewUsersClient(*config),
-		groupsClient: iam.NewGroupsClient(*config),
-	}, nil
 }
 
 // external implements the ExternalClient interface for User resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// kube is used to connect to the Kubernetes API and fetch secrets, such as the password for a local user.
 	kube client.Client
 	// usersClient is used to interact with the SonarQube API for user management.
@@ -192,9 +137,4 @@ func (c *external) Delete(ctx context.Context, userResource *v1alpha1.User) (man
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect closes the external client connection.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }

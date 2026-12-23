@@ -38,11 +38,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	sonarfake "github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -389,9 +389,9 @@ func TestConnectGetConfigError(t *testing.T) {
 	}
 	user.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
 
-	_, err = (&connector{kube: kubeClient, usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{})}).Connect(context.Background(), user)
-	if err == nil || !strings.Contains(err.Error(), errGetPC) {
-		t.Fatalf("Connect() error = %v, want substring %q", err, errGetPC)
+	_, err = newController().Connector(kubeClient).Connect(context.Background(), user)
+	if err == nil || !strings.Contains(err.Error(), generic.ErrGetPC) {
+		t.Fatalf("Connect() error = %v, want substring %q", err, generic.ErrGetPC)
 	}
 }
 
@@ -440,7 +440,7 @@ func TestConnectSuccess(t *testing.T) {
 	}
 	user.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-	got, err := (&connector{kube: kubeClient, usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{})}).Connect(context.Background(), user)
+	got, err := newController().Connector(kubeClient).Connect(context.Background(), user)
 	if err != nil {
 		t.Fatalf("Connect() unexpected error: %v", err)
 	}

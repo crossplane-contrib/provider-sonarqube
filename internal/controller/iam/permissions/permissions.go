@@ -29,23 +29,17 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errExternalNameNotSet indicates the external name is missing.
 	errExternalNameNotSet = "external name is not set for Permissions resource %s"
 	// errObservePermissions indicates Permissions observation failed.
@@ -72,78 +66,32 @@ const (
 
 // SetupGated adds a controller that reconciles Permissions managed resources
 // with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Permissions controller"))
-		}
-	}, v1alpha1.PermissionsGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Permissions managed resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.PermissionsGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.Permissions](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: iam.NewPermissionsClient,
-		}),
-		managed.WithDeterministicExternalName(true),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.PermissionsList{})
-	if err != nil {
-		return err
+// newController returns the description of the Permissions controller.
+func newController() generic.Controller[*v1alpha1.Permissions] {
+	return generic.Controller[*v1alpha1.Permissions]{
+		GVK:    v1alpha1.PermissionsGroupVersionKind,
+		Object: &v1alpha1.Permissions{},
+		List:   &v1alpha1.PermissionsList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Permissions] {
+			return &external{client: iam.NewPermissionsClient(config), cache: cache.ForConfig(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				managed.WithDeterministicExternalName(true),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.PermissionsGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Permissions{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) iam.PermissionsClient
-}
-
-// Connect produces an ExternalClient by resolving the ProviderConfig
-// credentials.
-func (c *connector) Connect(ctx context.Context, permissions *v1alpha1.Permissions) (managed.TypedExternalClient[*v1alpha1.Permissions], error) {
-	err := c.usage.Track(ctx, permissions)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, permissions)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{client: svc, cache: cache.ForConfig(*config)}, nil
 }
 
 // An external observes, then creates, updates, or deletes external
 // Permissions resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// client is used to interact with SonarQube Permissions API.
 	client iam.PermissionsClient
 	// cache holds the permission searches shared between reconciles. The
@@ -181,11 +129,6 @@ func (c *external) Delete(ctx context.Context, permissions *v1alpha1.Permissions
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op for stateless clients.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
 
 // parseExternalName decodes an external name of the form:

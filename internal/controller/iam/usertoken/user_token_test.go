@@ -603,7 +603,7 @@ func TestObserveComputesRenewAt(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	e := &external{client: &fake.MockUserTokensClient{}}
+	e := &external{}
 
 	err := e.Disconnect(context.Background())
 	if err != nil {
