@@ -30,21 +30,11 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
-// The cached client must stand in for every per-ALM settings client.
-var (
-	_ ALMSettingsClient               = (*cachedALMSettingsClient)(nil)
-	_ ALMSettingsAzureClient          = (*cachedALMSettingsClient)(nil)
-	_ ALMSettingsBitbucketClient      = (*cachedALMSettingsClient)(nil)
-	_ ALMSettingsBitbucketCloudClient = (*cachedALMSettingsClient)(nil)
-	_ ALMSettingsGitHubClient         = (*cachedALMSettingsClient)(nil)
-	_ ALMSettingsGitLabClient         = (*cachedALMSettingsClient)(nil)
-)
-
-// countingALMSettingsClient is an almSettingsAPI counting the calls of the
+// countingALMSettingsClient is an ALMSettingsClient counting the calls of the
 // methods the tests exercise. Other methods panic through the nil embedded
 // interface.
 type countingALMSettingsClient struct {
-	almSettingsAPI
+	ALMSettingsClient
 
 	calls    map[string]int
 	writeErr error
@@ -179,8 +169,8 @@ func TestNewCachedALMSettingsClientDisabled(t *testing.T) {
 	// The flag is off by default, so the constructors return the raw SDK
 	// client.
 	config := common.Config{AuthType: common.PersonalAccessToken, Token: "token", BaseURL: "http://localhost:9000"}
-	if _, cached := NewALMSettingsGitHubClient(config).(*cachedALMSettingsClient); cached {
-		t.Error("NewALMSettingsGitHubClient() returned a cached client while the cache is disabled")
+	if _, cached := NewALMSettingsClient(config).(*cachedALMSettingsClient); cached {
+		t.Error("NewALMSettingsClient() returned a cached client while the cache is disabled")
 	}
 }
 
@@ -194,17 +184,17 @@ func TestCachedALMSettingsClientSharesDefinitionsAcrossKinds(t *testing.T) {
 	scoped := cachetest.NewScoped(t)
 
 	clients := []ALMSettingsClient{
-		ALMSettingsGitHubClient(newCachedALMSettingsClient(inner, scoped)),
-		ALMSettingsGitLabClient(newCachedALMSettingsClient(inner, scoped)),
-		ALMSettingsAzureClient(newCachedALMSettingsClient(inner, scoped)),
-		ALMSettingsBitbucketClient(newCachedALMSettingsClient(inner, scoped)),
-		ALMSettingsBitbucketCloudClient(newCachedALMSettingsClient(inner, scoped)),
+		newCachedALMSettingsClient(inner, scoped),
+		newCachedALMSettingsClient(inner, scoped),
+		newCachedALMSettingsClient(inner, scoped),
+		newCachedALMSettingsClient(inner, scoped),
+		newCachedALMSettingsClient(inner, scoped),
 	}
 
 	for _, client := range clients {
 		definitions := listDefinitions(t, client)
 
-		if FindGitHubALMDefinitionByKey(&definitions.Github, "github") == nil {
+		if len(definitions.Github) != 1 || definitions.Github[0].Key != "github" {
 			t.Errorf("ListDefinitions() = %+v, want the github definition", definitions)
 		}
 	}
@@ -218,38 +208,38 @@ func TestCachedALMSettingsClientWritesInvalidate(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	writes := map[string]func(almSettingsAPI) (*http.Response, error){
-		"Delete": func(c almSettingsAPI) (*http.Response, error) {
+	writes := map[string]func(ALMSettingsClient) (*http.Response, error){
+		"Delete": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.Delete(ctx, &sonar.AlmSettingsDeleteOptions{Key: "k"})
 		},
-		"CreateAzure": func(c almSettingsAPI) (*http.Response, error) {
+		"CreateAzure": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.CreateAzure(ctx, &sonar.AlmSettingsCreateAzureOptions{Key: "k"})
 		},
-		"UpdateAzure": func(c almSettingsAPI) (*http.Response, error) {
+		"UpdateAzure": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.UpdateAzure(ctx, &sonar.AlmSettingsUpdateAzureOptions{Key: "k"})
 		},
-		"CreateBitbucket": func(c almSettingsAPI) (*http.Response, error) {
+		"CreateBitbucket": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.CreateBitbucket(ctx, &sonar.AlmSettingsCreateBitbucketOptions{Key: "k"})
 		},
-		"UpdateBitbucket": func(c almSettingsAPI) (*http.Response, error) {
+		"UpdateBitbucket": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.UpdateBitbucket(ctx, &sonar.AlmSettingsUpdateBitbucketOptions{Key: "k"})
 		},
-		"CreateBitbucketCloud": func(c almSettingsAPI) (*http.Response, error) {
+		"CreateBitbucketCloud": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.CreateBitbucketCloud(ctx, &sonar.AlmSettingsCreateBitbucketCloudOptions{Key: "k"})
 		},
-		"UpdateBitbucketCloud": func(c almSettingsAPI) (*http.Response, error) {
+		"UpdateBitbucketCloud": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.UpdateBitbucketCloud(ctx, &sonar.AlmSettingsUpdateBitbucketCloudOptions{Key: "k"})
 		},
-		"CreateGithub": func(c almSettingsAPI) (*http.Response, error) {
+		"CreateGithub": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.CreateGithub(ctx, &sonar.AlmSettingsCreateGithubOptions{Key: "k"})
 		},
-		"UpdateGithub": func(c almSettingsAPI) (*http.Response, error) {
+		"UpdateGithub": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.UpdateGithub(ctx, &sonar.AlmSettingsUpdateGithubOptions{Key: "k"})
 		},
-		"CreateGitlab": func(c almSettingsAPI) (*http.Response, error) {
+		"CreateGitlab": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.CreateGitlab(ctx, &sonar.AlmSettingsCreateGitlabOptions{Key: "k"})
 		},
-		"UpdateGitlab": func(c almSettingsAPI) (*http.Response, error) {
+		"UpdateGitlab": func(c ALMSettingsClient) (*http.Response, error) {
 			return c.UpdateGitlab(ctx, &sonar.AlmSettingsUpdateGitlabOptions{Key: "k"})
 		},
 	}

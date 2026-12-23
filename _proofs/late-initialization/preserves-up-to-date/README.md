@@ -31,5 +31,5 @@ severity, prioritized and impacts fills the values the association compares. ∎
 
 `proof_test.go` checks the implication on 20,000 random pairs per kind. It
 skips the kinds whose check also compares credentials or saved secrets
-(EmailConfiguration, License, the ALM kinds, GitHub/GitLabConfiguration,
+(EmailConfiguration, License, GitHub/GitLabConfiguration,
 Webhook): none of their late-initialized fields enter those comparisons.

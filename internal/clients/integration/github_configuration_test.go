@@ -27,6 +27,16 @@ import (
 )
 
 const (
+	// githubClientID is the test GitHub client ID.
+	githubClientID = "Iv1.abc"
+	// githubAppID is the test GitHub app ID.
+	githubAppID = "123456"
+	// clientSecret is the test client secret.
+	clientSecret = "client-secret"
+	// privateKey is the test private key.
+	privateKey = "private-key"
+	// mutatedValue is a test value for mutation checking.
+	mutatedValue = "mutated"
 	// githubConfigurationID is the test GitHub configuration ID.
 	githubConfigurationID = "github-configuration"
 	// githubConfigurationAPIURL is the test GitHub API URL.

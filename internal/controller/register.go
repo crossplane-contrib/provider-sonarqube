@@ -44,11 +44,7 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/scalicenseprofile"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/settings"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/aicodefixconfiguration"
-	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almazure"
-	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almbitbucket"
-	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almbitbucketcloud"
-	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almgithub"
-	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm/almgitlab"
+	"github.com/crossplane/provider-sonarqube/internal/controller/integration/alm"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/githubconfiguration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/gitlabconfiguration"
 	"github.com/crossplane/provider-sonarqube/internal/controller/integration/jiraorganizationbinding"
@@ -87,11 +83,7 @@ func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
 		permissions.SetupGated,
 		permissionstemplate.SetupGated,
 		devopspermissionmapping.SetupGated,
-		almazure.SetupGated,
-		almbitbucket.SetupGated,
-		almbitbucketcloud.SetupGated,
-		almgitlab.SetupGated,
-		almgithub.SetupGated,
+		alm.SetupGated,
 		githubconfiguration.SetupGated,
 		gitlabconfiguration.SetupGated,
 		slackintegration.SetupGated,

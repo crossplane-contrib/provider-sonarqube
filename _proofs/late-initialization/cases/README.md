@@ -1,6 +1,6 @@
 # Late-initialization cases
 
-`cases.go` wires, for each of the 25 kinds that late-initialize, the
+`cases.go` wires, for each of the 20 kinds that late-initialize, the
 functions its controller's `Observe` uses, exactly as the controller wires
 them. `checks.go` runs each property of the `late-initialization` proofs on
 all of them.
@@ -36,7 +36,7 @@ observation only:
 | GitHubConfiguration | F enabled, synchronizeGroups, allowUsersToSignUp, projectVisibility, provisioningType, allowedOrganizations |
 | GitLabConfiguration | F enabled, synchronizeGroups, allowAllGroups, allowUsersToSignUp, provisioningType, allowedGroups |
 | JiraOrganizationBinding | F isTokenShared |
-| License, Plugin, Portfolio, Permissions, UserToken, Webhook, ALM* | none |
+| License, Plugin, Portfolio, Permissions, UserToken, Webhook | none |
 
 The late-initialization proofs argue over the rule forms, then rely on the table for each
 kind. The randomized checks run the real functions, so a table entry that

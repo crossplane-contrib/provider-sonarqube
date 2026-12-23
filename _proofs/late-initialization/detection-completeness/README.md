@@ -19,7 +19,7 @@ PermissionsTemplate leave them out of `Detect` (`IsGroupLateInitialized`,
 `IsPermissionsTemplateLateInitialized`), since persisting `""` or `[]` adds
 nothing.
 
-## Proof (23 kinds)
+## Proof (18 kinds)
 
 Kinds whose `Detect` is `!cmp.Equal(before, after)` (Dashboard, License,
 Plugin, Portfolio, RemediationAgentSchedule, Rule, UserToken) satisfy the
