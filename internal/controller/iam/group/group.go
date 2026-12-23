@@ -224,53 +224,40 @@ func (c *external) Delete(ctx context.Context, group *v1alpha1.Group) (managed.E
 	return managed.ExternalDelete{}, nil
 }
 
-// addGroupPermissions adds a slice of permissions to a group using parallel
-// goroutines. Each permission is added concurrently,
-// and any errors are sent to the provided error channel.
-//
-//nolint:dupl // Intentional structural similarity with removeGroupPermissions; different API calls prevent abstraction.
+// addGroupPermissions adds permissions to a group concurrently, and sends any
+// error to errChan.
 func (c *external) addGroupPermissions(ctx context.Context, groupName string, permissions []string, errChan chan error) {
-	waitGroup := sync.WaitGroup{}
+	forEachPermission(permissions, errChan, func(permission string) error {
+		resp, err := c.permissionsClient.AddGroup(ctx, iam.GeneratePermissionsAddGroupOptions(groupName, permission, nil)) //nolint:bodyclose // closed via helpers.CloseBody
+		helpers.CloseBody(resp)
 
-	for _, permission := range permissions {
-		waitGroup.Add(1)
-
-		go func(permission string) {
-			defer waitGroup.Done()
-
-			resp, err := c.permissionsClient.AddGroup(ctx, iam.GeneratePermissionsAddGroupOptions(groupName, permission, nil)) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
-			if err != nil {
-				errChan <- errors.Wrapf(err, "cannot add permission %s to group", permission)
-			}
-		}(permission)
-	}
-
-	waitGroup.Wait()
+		return errors.Wrapf(err, "cannot add permission %s to group", permission)
+	})
 }
 
-// removeGroupPermissions removes a slice of permissions from a group using
-// parallel goroutines. Each permission is removed concurrently,
-// and any errors are sent to the provided error channel.
-//
-//nolint:dupl // Intentional structural similarity with addGroupPermissions; different API calls prevent abstraction.
+// removeGroupPermissions removes permissions from a group concurrently, and
+// sends any error to errChan.
 func (c *external) removeGroupPermissions(ctx context.Context, groupName string, permissions []string, errChan chan error) {
+	forEachPermission(permissions, errChan, func(permission string) error {
+		resp, err := c.permissionsClient.RemoveGroup(ctx, iam.GeneratePermissionsRemoveGroupOptions(groupName, permission, nil)) //nolint:bodyclose // closed via helpers.CloseBody
+		helpers.CloseBody(resp)
+
+		return errors.Wrapf(err, "cannot remove permission %s from group", permission)
+	})
+}
+
+// forEachPermission calls apply concurrently with every permission, and sends
+// the errors to errChan. It returns when every call has returned.
+func forEachPermission(permissions []string, errChan chan error, apply func(permission string) error) {
 	waitGroup := sync.WaitGroup{}
 
 	for _, permission := range permissions {
-		waitGroup.Add(1)
-
-		go func(permission string) {
-			defer waitGroup.Done()
-
-			resp, err := c.permissionsClient.RemoveGroup(ctx, iam.GeneratePermissionsRemoveGroupOptions(groupName, permission, nil)) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
+		waitGroup.Go(func() {
+			err := apply(permission)
 			if err != nil {
-				errChan <- errors.Wrapf(err, "cannot remove permission %s from group", permission)
+				errChan <- err
 			}
-		}(permission)
+		})
 	}
 
 	waitGroup.Wait()

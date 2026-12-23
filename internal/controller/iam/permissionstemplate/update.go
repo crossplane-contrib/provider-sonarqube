@@ -20,12 +20,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"sync"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	pkgerrors "github.com/pkg/errors"
+	"k8s.io/utils/ptr"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
@@ -145,8 +147,8 @@ func (c *external) setTemplateAsDefaultIfNeeded(ctx context.Context, templateID 
 	return nil
 }
 
-// applyTemplatePermissions applies add and remove permission
-// operations concurrently.
+// applyTemplatePermissions calls addFn and removeFn concurrently with every
+// permission to add and remove, and returns the joined errors.
 func (c *external) applyTemplatePermissions(addPermissions, removePermissions []string, addFn, removeFn func(permission string) error) error {
 	var (
 		permissionsWaitGroup sync.WaitGroup
@@ -154,189 +156,134 @@ func (c *external) applyTemplatePermissions(addPermissions, removePermissions []
 		errorsMutex          sync.Mutex
 	)
 
-	for _, permission := range addPermissions {
-		permissionsWaitGroup.Go(func() {
-			err := addFn(permission)
-			if err != nil {
-				errorsMutex.Lock()
+	apply := func(permissions []string, call func(permission string) error) {
+		for _, permission := range permissions {
+			permissionsWaitGroup.Go(func() {
+				err := call(permission)
+				if err != nil {
+					errorsMutex.Lock()
 
-				aggregatedErrors = append(aggregatedErrors, err)
+					aggregatedErrors = append(aggregatedErrors, err)
 
-				errorsMutex.Unlock()
-			}
-		})
+					errorsMutex.Unlock()
+				}
+			})
+		}
 	}
 
-	for _, permission := range removePermissions {
-		permissionsWaitGroup.Go(func() {
-			err := removeFn(permission)
-			if err != nil {
-				errorsMutex.Lock()
-
-				aggregatedErrors = append(aggregatedErrors, err)
-
-				errorsMutex.Unlock()
-			}
-		})
-	}
-
+	apply(addPermissions, addFn)
+	apply(removePermissions, removeFn)
 	permissionsWaitGroup.Wait()
 
 	return errors.Join(aggregatedErrors...)
 }
 
-// updatePermissionsTemplateGroups updates the groups permissions of a
-// PermissionsTemplate based on the difference between the spec and the
-// observation.
-// It adds the permissions that are in the spec but not in the observation,
-// and removes the permissions that are in the observation but not in the spec.
-// It returns an error if any occurred during the update.
+// subjectPermissions describes the permissions of the groups or users of a
+// PermissionsTemplate.
+type subjectPermissions struct {
+	// label names the kind of subject in errors.
+	label string
+	// desired returns the permissions of a subject by index in the spec.
+	desired func(index int) []string
+	// observed returns the permissions of a subject by index in the
+	// observation.
+	observed func(index int) []string
+	// add adds a permission to a subject.
+	add func(subject, permission string) (*http.Response, error)
+	// remove removes a permission from a subject.
+	remove func(subject, permission string) (*http.Response, error)
+}
+
+// updatePermissionsTemplateGroups adds the group permissions that are only in
+// the spec to a PermissionsTemplate, and removes the ones that are only in the
+// observation. It does nothing when either is nil.
 //
-//nolint:dupl // Group and user reconciliation intentionally share the same control flow with different API endpoints.
-func (c *external) updatePermissionsTemplateGroups(ctx context.Context, templateID string, specGroups *[]v1alpha1.PermissionsTemplateGroupParameters, observationGroups *[]v1alpha1.PermissionsTemplateGroupObservation) error {
-	if specGroups == nil || observationGroups == nil {
+//nolint:dupl // Groups and users have the same shape, but bound to distinct API types.
+func (c *external) updatePermissionsTemplateGroups(ctx context.Context, templateID string, spec *[]v1alpha1.PermissionsTemplateGroupParameters, observation *[]v1alpha1.PermissionsTemplateGroupObservation) error {
+	if spec == nil || observation == nil {
 		return nil
 	}
 
-	groupsMapping := iam.CreatePermissionsTemplateGroupMapping(specGroups, observationGroups)
-
-	return c.updateMappedPermissions(
-		groupsMapping,
-		func(specIndex int) []string {
-			if specIndex < 0 || (*specGroups)[specIndex].Permissions == nil {
-				return nil
-			}
-
-			return *(*specGroups)[specIndex].Permissions
+	return c.updateSubjects(templateID, iam.CreatePermissionsTemplateGroupMapping(spec, observation), subjectPermissions{
+		label: "group",
+		desired: func(index int) []string {
+			return ptr.Deref((*spec)[index].Permissions, nil)
 		},
-		func(obsIndex int) []string {
-			if obsIndex < 0 {
-				return nil
-			}
-
-			return (*observationGroups)[obsIndex].Permissions
+		observed: func(index int) []string {
+			return (*observation)[index].Permissions
 		},
-		func(subjectID string, permission string) error {
-			addOptions := iam.GeneratePermissionsTemplateAddGroupPermissionOptions(templateID, subjectID, permission)
-			resp, err := c.client.AddGroupToTemplate(ctx, addOptions) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
-			if err != nil {
-				return pkgerrors.Wrapf(err, "failed to add permission %s to group %s for PermissionsTemplate with id %s", permission, subjectID, templateID)
-			}
-
-			return nil
+		add: func(name, permission string) (*http.Response, error) {
+			return c.client.AddGroupToTemplate(ctx, iam.GeneratePermissionsTemplateAddGroupPermissionOptions(templateID, name, permission))
 		},
-		func(subjectID string, permission string) error {
-			removeOptions := iam.GeneratePermissionsTemplateRemoveGroupPermissionOptions(templateID, subjectID, permission)
-			resp, err := c.client.RemoveGroupFromTemplate(ctx, removeOptions) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
-			if err != nil {
-				return pkgerrors.Wrapf(err, "failed to remove permission %s from group %s for PermissionsTemplate with id %s", permission, subjectID, templateID)
-			}
-
-			return nil
+		remove: func(name, permission string) (*http.Response, error) {
+			return c.client.RemoveGroupFromTemplate(ctx, iam.GeneratePermissionsTemplateRemoveGroupPermissionOptions(templateID, name, permission))
 		},
-	)
+	})
 }
 
-// updatePermissionsTemplateUsers updates users in a permissions template.
+// updatePermissionsTemplateUsers adds the user permissions that are only in
+// the spec to a PermissionsTemplate, and removes the ones that are only in the
+// observation. It does nothing when either is nil.
 //
-//nolint:dupl // Group and user reconciliation intentionally share the same control flow with different API endpoints.
-func (c *external) updatePermissionsTemplateUsers(ctx context.Context, templateID string, specUsers *[]v1alpha1.PermissionsTemplateUserParameters, observationUsers *[]v1alpha1.PermissionsTemplateUserObservation) error {
-	if specUsers == nil || observationUsers == nil {
+//nolint:dupl // Groups and users have the same shape, but bound to distinct API types.
+func (c *external) updatePermissionsTemplateUsers(ctx context.Context, templateID string, spec *[]v1alpha1.PermissionsTemplateUserParameters, observation *[]v1alpha1.PermissionsTemplateUserObservation) error {
+	if spec == nil || observation == nil {
 		return nil
 	}
 
-	usersMapping := iam.CreatePermissionsTemplateUserMapping(specUsers, observationUsers)
-
-	return c.updateMappedPermissions(
-		usersMapping,
-		func(specIndex int) []string {
-			if specIndex < 0 || (*specUsers)[specIndex].Permissions == nil {
-				return nil
-			}
-
-			return *(*specUsers)[specIndex].Permissions
+	return c.updateSubjects(templateID, iam.CreatePermissionsTemplateUserMapping(spec, observation), subjectPermissions{
+		label: "user",
+		desired: func(index int) []string {
+			return ptr.Deref((*spec)[index].Permissions, nil)
 		},
-		func(obsIndex int) []string {
-			if obsIndex < 0 {
-				return nil
-			}
-
-			return (*observationUsers)[obsIndex].Permissions
+		observed: func(index int) []string {
+			return (*observation)[index].Permissions
 		},
-		func(subjectID string, permission string) error {
-			addOptions := iam.GeneratePermissionsTemplateAddUserPermissionOptions(templateID, subjectID, permission)
-			resp, err := c.client.AddUserToTemplate(ctx, addOptions) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
-			if err != nil {
-				return pkgerrors.Wrapf(err, "failed to add permission %s to user %s for PermissionsTemplate with id %s", permission, subjectID, templateID)
-			}
-
-			return nil
+		add: func(login, permission string) (*http.Response, error) {
+			return c.client.AddUserToTemplate(ctx, iam.GeneratePermissionsTemplateAddUserPermissionOptions(templateID, login, permission))
 		},
-		func(subjectID string, permission string) error {
-			removeOptions := iam.GeneratePermissionsTemplateRemoveUserPermissionOptions(templateID, subjectID, permission)
-			resp, err := c.client.RemoveUserFromTemplate(ctx, removeOptions) //nolint:bodyclose // closed via helpers.CloseBody
-			helpers.CloseBody(resp)
-
-			if err != nil {
-				return pkgerrors.Wrapf(err, "failed to remove permission %s from user %s for PermissionsTemplate with id %s", permission, subjectID, templateID)
-			}
-
-			return nil
+		remove: func(login, permission string) (*http.Response, error) {
+			return c.client.RemoveUserFromTemplate(ctx, iam.GeneratePermissionsTemplateRemoveUserPermissionOptions(templateID, login, permission))
 		},
-	)
+	})
 }
 
-// updateMappedPermissions reconciles permissions for mapped subjects
-// using provided accessors.
-func (c *external) updateMappedPermissions(
-	mapping map[string][2]int,
-	getSpecPermissions func(specIndex int) []string,
-	getObservedPermissions func(obsIndex int) []string,
-	addPermission func(subjectID string, permission string) error,
-	removePermission func(subjectID string, permission string) error,
-) error {
-	return c.updatePermissionsTemplateSubject(mapping, getSpecPermissions, getObservedPermissions, addPermission, removePermission)
-}
+// updateSubjects adds and removes the permissions that differ between the spec
+// and the observation of every subject, and returns the joined errors. mapping
+// holds the indexes of each subject in the spec and in the observation, -1 when
+// it is absent.
+func (c *external) updateSubjects(templateID string, mapping map[string][2]int, permissions subjectPermissions) error {
+	aggregatedErrors := make([]error, 0, len(mapping))
 
-// updatePermissionsTemplateSubject reconciles each subject's
-// permissions and aggregates failures.
-func (c *external) updatePermissionsTemplateSubject(
-	mapping map[string][2]int,
-	getSpecPermissions func(specIndex int) []string,
-	getObservedPermissions func(obsIndex int) []string,
-	addPermission func(subjectID string, permission string) error,
-	removePermission func(subjectID string, permission string) error,
-) error {
-	aggregatedErrors := make([]error, 0)
+	for subject, indexes := range mapping {
+		var desired, observed []string
 
-	for subjectID, indexes := range mapping {
-		specPermissions := getSpecPermissions(indexes[0])
-		observedPermissions := getObservedPermissions(indexes[1])
-
-		permissionsToAdd, permissionsToRemove := c.computePermissionsDiff(specPermissions, observedPermissions)
-		if len(permissionsToAdd) == 0 && len(permissionsToRemove) == 0 {
-			continue
+		if indexes[0] >= 0 {
+			desired = permissions.desired(indexes[0])
 		}
 
-		err := c.applyTemplatePermissions(
-			permissionsToAdd,
-			permissionsToRemove,
-			func(permission string) error {
-				return addPermission(subjectID, permission)
-			},
-			func(permission string) error {
-				return removePermission(subjectID, permission)
-			},
-		)
-		if err != nil {
-			aggregatedErrors = append(aggregatedErrors, err)
+		if indexes[1] >= 0 {
+			observed = permissions.observed(indexes[1])
 		}
+
+		toAdd, toRemove := c.computePermissionsDiff(desired, observed)
+
+		aggregatedErrors = append(aggregatedErrors, c.applyTemplatePermissions(
+			toAdd,
+			toRemove,
+			func(permission string) error {
+				resp, err := permissions.add(subject, permission) //nolint:bodyclose // closed via helpers.CloseBody
+				helpers.CloseBody(resp)
+
+				return pkgerrors.Wrapf(err, "failed to add permission %s to %s %s for PermissionsTemplate with id %s", permission, permissions.label, subject, templateID)
+			},
+			func(permission string) error {
+				resp, err := permissions.remove(subject, permission) //nolint:bodyclose // closed via helpers.CloseBody
+				helpers.CloseBody(resp)
+
+				return pkgerrors.Wrapf(err, "failed to remove permission %s from %s %s for PermissionsTemplate with id %s", permission, permissions.label, subject, templateID)
+			},
+		))
 	}
 
 	return errors.Join(aggregatedErrors...)

@@ -24,9 +24,8 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/controller/iam/group"
 	"github.com/crossplane/provider-sonarqube/internal/controller/iam/permissions"
 	"github.com/crossplane/provider-sonarqube/internal/controller/iam/permissionstemplate"
-	"github.com/crossplane/provider-sonarqube/internal/controller/iam/qualitygateusergroupassociation"
-	"github.com/crossplane/provider-sonarqube/internal/controller/iam/qualityprofileusergroupassociation"
 	"github.com/crossplane/provider-sonarqube/internal/controller/iam/user"
+	"github.com/crossplane/provider-sonarqube/internal/controller/iam/usergroupassociation"
 	"github.com/crossplane/provider-sonarqube/internal/controller/iam/usertoken"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/application"
 	"github.com/crossplane/provider-sonarqube/internal/controller/instance/dashboard"
@@ -67,9 +66,8 @@ func SetupGated(mgr ctrl.Manager, opts helpers.Options) error {
 		license.SetupGated,
 		newcodeperiod.SetupGated,
 		qualitygate.SetupGated,
-		qualitygateusergroupassociation.SetupGated,
+		usergroupassociation.SetupGated,
 		qualityprofile.SetupGated,
-		qualityprofileusergroupassociation.SetupGated,
 		settings.SetupGated,
 		plugin.SetupGated,
 		portfolio.SetupGated,
