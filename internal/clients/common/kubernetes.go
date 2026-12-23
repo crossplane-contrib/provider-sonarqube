@@ -18,6 +18,7 @@ package common
 
 import (
 	"context"
+	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
@@ -120,4 +121,25 @@ func GetTokenValueFromLocalSecretReference(ctx context.Context, kubeClient clien
 			Namespace: managedResource.GetNamespace(),
 		},
 	})
+}
+
+// GetSavedConnectionValue returns the value of key in the connection secret of
+// managedResource. The value is empty when the resource has no connection
+// secret reference, or when the secret or key does not exist.
+func GetSavedConnectionValue(ctx context.Context, kubeClient client.Client, managedResource resource.ModernManaged, key string) (string, error) {
+	ref := managedResource.GetWriteConnectionSecretToReference()
+	if ref == nil || ref.Name == "" {
+		return "", nil
+	}
+
+	value, err := GetTokenValueFromLocalSecretReference(ctx, kubeClient, managedResource, ref, key)
+	if err != nil {
+		if strings.Contains(err.Error(), ErrSecretNotFound) || strings.Contains(err.Error(), ErrSecretKeyNotFound) {
+			return "", nil
+		}
+
+		return "", err
+	}
+
+	return *value, nil
 }

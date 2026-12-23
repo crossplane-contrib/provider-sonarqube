@@ -21,7 +21,6 @@ package slackintegration
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
@@ -400,21 +399,9 @@ func (c *external) getSavedCredentials(ctx context.Context, slack *v1alpha1.Slac
 // getSavedValue reads one key of the connection secret referenced in
 // writeConnectionSecretToRef.
 func (c *external) getSavedValue(ctx context.Context, slack *v1alpha1.SlackIntegration, key string) (string, error) {
-	ref := slack.GetWriteConnectionSecretToReference()
-	if ref == nil || ref.Name == "" {
-		return "", nil
-	}
+	value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, slack, key)
 
-	value, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, slack, ref, key)
-	if err != nil {
-		if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-			return "", nil
-		}
-
-		return "", errors.Wrap(err, errGetSavedCredentials)
-	}
-
-	return ptr.Deref(value, ""), nil
+	return value, errors.Wrap(err, errGetSavedCredentials)
 }
 
 // connectionDetails returns the credentials applied to SonarQube, stored in

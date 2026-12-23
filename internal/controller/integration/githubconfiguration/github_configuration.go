@@ -21,7 +21,6 @@ package githubconfiguration
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
@@ -29,7 +28,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
-	"k8s.io/utils/ptr"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -351,29 +349,17 @@ func (c *external) getRequiredSecret(ctx context.Context, configuration *v1alpha
 func (c *external) getSavedCredentials(ctx context.Context, configuration *v1alpha1.GitHubConfiguration) (integration.GitHubConfigurationCredentials, error) {
 	saved := integration.GitHubConfigurationCredentials{}
 
-	ref := configuration.GetWriteConnectionSecretToReference()
-	if ref == nil || ref.Name == "" {
-		return saved, nil
-	}
-
-	for _, pair := range []struct {
-		key    string
-		target *string
-	}{
-		{connectionDetailClientIDKey, &saved.ClientID},
-		{connectionDetailClientSecretKey, &saved.ClientSecret},
-		{connectionDetailPrivateKeyKey, &saved.PrivateKey},
+	for key, target := range map[string]*string{
+		connectionDetailClientIDKey:     &saved.ClientID,
+		connectionDetailClientSecretKey: &saved.ClientSecret,
+		connectionDetailPrivateKeyKey:   &saved.PrivateKey,
 	} {
-		value, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, configuration, ref, pair.key)
+		value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, configuration, key)
 		if err != nil {
-			if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-				continue
-			}
-
 			return integration.GitHubConfigurationCredentials{}, errors.Wrap(err, errGetSavedCredentials)
 		}
 
-		*pair.target = ptr.Deref(value, "")
+		*target = value
 	}
 
 	return saved, nil

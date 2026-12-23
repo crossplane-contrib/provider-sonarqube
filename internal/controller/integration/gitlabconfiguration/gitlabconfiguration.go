@@ -21,7 +21,6 @@ package gitlabconfiguration
 import (
 	"context"
 	"fmt"
-	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
@@ -383,21 +382,9 @@ func (c *external) getSavedCredentials(ctx context.Context, configuration *v1alp
 // getSavedValue reads one key of the connection secret referenced in
 // writeConnectionSecretToRef.
 func (c *external) getSavedValue(ctx context.Context, configuration *v1alpha1.GitLabConfiguration, key string) (string, error) {
-	ref := configuration.GetWriteConnectionSecretToReference()
-	if ref == nil || ref.Name == "" {
-		return "", nil
-	}
+	value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, configuration, key)
 
-	value, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, configuration, ref, key)
-	if err != nil {
-		if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-			return "", nil
-		}
-
-		return "", errors.Wrap(err, errGetSavedCredentials)
-	}
-
-	return ptr.Deref(value, ""), nil
+	return value, errors.Wrap(err, errGetSavedCredentials)
 }
 
 // connectionDetails returns the credentials applied to SonarQube, stored in

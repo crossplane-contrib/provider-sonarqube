@@ -21,7 +21,6 @@ import (
 	"context"
 	stderrors "errors"
 	"fmt"
-	"strings"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
@@ -476,7 +475,7 @@ func (c *external) getSavedSecrets(ctx context.Context, llmProvider *v1alpha1.LL
 	spec := &llmProvider.Spec.ForProvider
 
 	for key := range spec.ConfigurationSecretRefs {
-		value, err := c.getSavedSecret(ctx, llmProvider, ref, integration.LLMProviderConnectionDetailConfigurationPrefix+key)
+		value, err := c.getSavedSecret(ctx, llmProvider, integration.LLMProviderConnectionDetailConfigurationPrefix+key)
 		if err != nil {
 			return integration.LLMProviderSecrets{}, err
 		}
@@ -489,7 +488,7 @@ func (c *external) getSavedSecrets(ctx context.Context, llmProvider *v1alpha1.LL
 			continue
 		}
 
-		value, err := c.getSavedSecret(ctx, llmProvider, ref, integration.LLMProviderConnectionDetailHTTPHeaderPrefix+header.Name)
+		value, err := c.getSavedSecret(ctx, llmProvider, integration.LLMProviderConnectionDetailHTTPHeaderPrefix+header.Name)
 		if err != nil {
 			return integration.LLMProviderSecrets{}, err
 		}
@@ -502,15 +501,8 @@ func (c *external) getSavedSecrets(ctx context.Context, llmProvider *v1alpha1.LL
 
 // getSavedSecret reads one key of the connection secret, returning an empty
 // string when the secret or the key is missing.
-func (c *external) getSavedSecret(ctx context.Context, llmProvider *v1alpha1.LLMProvider, ref *xpv1.LocalSecretReference, key string) (string, error) {
-	value, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kubeClient, llmProvider, ref, key)
-	if err != nil {
-		if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-			return "", nil
-		}
+func (c *external) getSavedSecret(ctx context.Context, llmProvider *v1alpha1.LLMProvider, key string) (string, error) {
+	value, err := common.GetSavedConnectionValue(ctx, c.kubeClient, llmProvider, key)
 
-		return "", errors.Wrap(err, errGetSavedSecrets)
-	}
-
-	return ptr.Deref(value, ""), nil
+	return value, errors.Wrap(err, errGetSavedSecrets)
 }

@@ -16,7 +16,6 @@ package license
 
 import (
 	"context"
-	"strings"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -73,21 +72,9 @@ func (c *external) Observe(ctx context.Context, license *v1alpha1.License) (mana
 // Returns an empty string (not an error) if the connection secret or the
 // key is missing.
 func (c *external) getSavedLicenseKey(ctx context.Context, license *v1alpha1.License) (string, error) {
-	ref := license.GetWriteConnectionSecretToReference()
-	if ref == nil || ref.Name == "" {
-		return "", nil
-	}
+	value, err := common.GetSavedConnectionValue(ctx, c.kube, license, connectionDetailLicenseKeyKey)
 
-	val, err := common.GetTokenValueFromLocalSecretReference(ctx, c.kube, license, ref, connectionDetailLicenseKeyKey)
-	if err != nil {
-		if strings.Contains(err.Error(), common.ErrSecretNotFound) || strings.Contains(err.Error(), common.ErrSecretKeyNotFound) {
-			return "", nil
-		}
-
-		return "", errors.Wrap(err, "cannot get saved license key")
-	}
-
-	return ptr.Deref(val, ""), nil
+	return value, errors.Wrap(err, "cannot get saved license key")
 }
 
 // resolveLicenseKey resolves the desired license key from its configured
