@@ -95,20 +95,6 @@ func GenerateDeleteQualityGateConditionOption(id string) *sonar.QualitygatesDele
 	}
 }
 
-// LateInitializeQualityGateCondition fills the empty fields in
-// *QualityGateConditionParameters with
-// the values seen in QualityGateConditionObservation.
-func LateInitializeQualityGateCondition(params *v1alpha1.QualityGateConditionParameters, observation *v1alpha1.QualityGateConditionObservation) {
-	if params == nil || observation == nil {
-		return
-	}
-
-	// ID is always set from observation to params
-	params.Id = &observation.ID
-
-	helpers.AssignIfNil(&params.Op, observation.Op)
-}
-
 // IsQualityGateConditionUpToDate checks whether the observed
 // QualityGateCondition is up to date with the
 // desired QualityGateConditionParameters.

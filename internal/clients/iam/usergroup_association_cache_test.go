@@ -502,8 +502,8 @@ func TestNewCachedUsergroupAssociationClientsDisabled(t *testing.T) {
 	}
 }
 
-// stubInstanceQualityGatesClient is an instance.QualityGatesClient counting
-// deletions and renames. Other methods panic through the nil embedded
+// stubInstanceQualityGatesClient is an instance.QualityGatesClient
+// accepting deletions. Other methods panic through the nil embedded
 // interface.
 type stubInstanceQualityGatesClient struct {
 	instance.QualityGatesClient
@@ -514,14 +514,9 @@ func (*stubInstanceQualityGatesClient) Delete(context.Context, *sonar.Qualitygat
 	return okResponse(), nil
 }
 
-// Rename succeeds.
-func (*stubInstanceQualityGatesClient) Rename(context.Context, *sonar.QualitygatesRenameOptions) (*http.Response, error) {
-	return okResponse(), nil
-}
-
 // stubInstanceQualityProfilesClient is an instance.QualityProfilesClient
-// accepting deletions. Other methods panic through the nil embedded
-// interface.
+// accepting deletions and renames. Other methods panic through the nil
+// embedded interface.
 type stubInstanceQualityProfilesClient struct {
 	instance.QualityProfilesClient
 }
@@ -531,8 +526,13 @@ func (*stubInstanceQualityProfilesClient) Delete(context.Context, *sonar.Quality
 	return okResponse(), nil
 }
 
-// TestEntityWritesInvalidateSelections tests that deleting or renaming a
-// Quality Gate, deleting a Quality Profile, deleting a group or
+// Rename succeeds.
+func (*stubInstanceQualityProfilesClient) Rename(context.Context, *sonar.QualityprofilesRenameOptions) (*http.Response, error) {
+	return okResponse(), nil
+}
+
+// TestEntityWritesInvalidateSelections tests that deleting a Quality
+// Gate, deleting or renaming a Quality Profile, deleting a group or
 // deactivating a user invalidates the selections mentioning them, whichever
 // controller performs the write.
 func TestEntityWritesInvalidateSelections(t *testing.T) {
@@ -551,17 +551,17 @@ func TestEntityWritesInvalidateSelections(t *testing.T) {
 			},
 			want: map[string]int{"gate/SearchGroups": 2, "gate/SearchUsers": 2, "profile/SearchGroups": 1, "profile/SearchUsers": 1},
 		},
-		"QualityGateRename": {
-			write: func(scoped cache.Scoped) (*http.Response, error) {
-				return instance.NewCachedQualityGatesClient(&stubInstanceQualityGatesClient{}, scoped).
-					Rename(ctx, &sonar.QualitygatesRenameOptions{CurrentName: testGateName, Name: "renamed"})
-			},
-			want: map[string]int{"gate/SearchGroups": 2, "gate/SearchUsers": 2, "profile/SearchGroups": 1, "profile/SearchUsers": 1},
-		},
 		"QualityProfileDelete": {
 			write: func(scoped cache.Scoped) (*http.Response, error) {
 				return instance.NewCachedQualityProfilesClient(&stubInstanceQualityProfilesClient{}, scoped).
 					Delete(ctx, &sonar.QualityprofilesDeleteOptions{Language: "go", QualityProfile: "Sonar way"})
+			},
+			want: map[string]int{"gate/SearchGroups": 1, "gate/SearchUsers": 1, "profile/SearchGroups": 2, "profile/SearchUsers": 2},
+		},
+		"QualityProfileRename": {
+			write: func(scoped cache.Scoped) (*http.Response, error) {
+				return instance.NewCachedQualityProfilesClient(&stubInstanceQualityProfilesClient{}, scoped).
+					Rename(ctx, &sonar.QualityprofilesRenameOptions{Key: "key", Name: "renamed"})
 			},
 			want: map[string]int{"gate/SearchGroups": 1, "gate/SearchUsers": 1, "profile/SearchGroups": 2, "profile/SearchUsers": 2},
 		},

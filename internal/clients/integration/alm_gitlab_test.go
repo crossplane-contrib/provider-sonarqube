@@ -341,13 +341,7 @@ func TestGitLabClientConstructors(t *testing.T) {
 		BaseURL:  "http://localhost:9000",
 	}
 
-	if got := NewALMIntegrationsGitLabClient(config); got == nil {
-		t.Fatal("NewALMIntegrationsGitLabClient() returned nil")
-	}
-
 	if got := NewALMSettingsGitLabClient(config); got == nil {
 		t.Fatal("NewALMSettingsGitLabClient() returned nil")
 	}
-
-	_ = &sonar.AlmIntegrationsSearchGitlabReposOptions{}
 }

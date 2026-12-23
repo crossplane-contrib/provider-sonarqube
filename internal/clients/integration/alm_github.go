@@ -26,19 +26,6 @@ import (
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 )
 
-// ALMIntegrationsGitHubClient is the interface for interacting with
-// SonarQube ALMGitHub API
-// It handles all the operations related to ALMGitHub in SonarQube,
-// such as creating, updating, deleting, and retrieving ALMGitHub.
-//
-//nolint:dupl // Intentional structural similarity with ALMIntegrationsBitbucketClient; different provider-specific API methods prevent abstraction.
-type ALMIntegrationsGitHubClient interface {
-	ALMIntegrationsClient
-	GetGithubClientID(ctx context.Context, opt *sonar.AlmIntegrationsGetGithubClientIDOptions) (v *sonar.AlmIntegrationsGetGithubClientID, resp *http.Response, err error)
-	ListGithubOrganizations(ctx context.Context, opt *sonar.AlmIntegrationsListGithubOrganizationsOptions) (v *sonar.AlmIntegrationsListGithubOrganizations, resp *http.Response, err error)
-	ListGithubRepositories(ctx context.Context, opt *sonar.AlmIntegrationsListGithubRepositoriesOptions) (v *sonar.AlmIntegrationsListGithubRepositories, resp *http.Response, err error)
-}
-
 // ALMSettingsGitHubClient is the interface for interacting with SonarQube ALM
 // settings API for GitHub
 // It handles all the operations related to ALM settings for GitHub in
@@ -47,14 +34,6 @@ type ALMSettingsGitHubClient interface {
 	ALMSettingsClient
 	CreateGithub(ctx context.Context, opt *sonar.AlmSettingsCreateGithubOptions) (*http.Response, error)
 	UpdateGithub(ctx context.Context, opt *sonar.AlmSettingsUpdateGithubOptions) (*http.Response, error)
-}
-
-// NewALMIntegrationsGitHubClient creates a new ALMIntegrationsGitHubClient
-// with the provided SonarQube client configuration.
-func NewALMIntegrationsGitHubClient(clientConfig common.Config) ALMIntegrationsGitHubClient {
-	newClient := common.NewClient(clientConfig)
-
-	return newClient.AlmIntegrations
 }
 
 // NewALMSettingsGitHubClient creates a new ALMSettingsGitHubClient with

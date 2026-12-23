@@ -28,20 +28,16 @@ import (
 // MockApplicationsClient is a mock implementation of the
 // ApplicationsClient interface.
 type MockApplicationsClient struct {
-	AddProjectFn        func(opt *sonar.ApplicationsAddProjectOptions) (*http.Response, error)
-	CreateFn            func(opt *sonar.ApplicationsCreateOptions) (*sonar.ApplicationsCreate, *http.Response, error)
-	CreateBranchFn      func(opt *sonar.ApplicationsCreateBranchOptions) (*http.Response, error)
-	DeleteFn            func(opt *sonar.ApplicationsDeleteOptions) (*http.Response, error)
-	DeleteBranchFn      func(opt *sonar.ApplicationsDeleteBranchOptions) (*http.Response, error)
-	RefreshFn           func(opt *sonar.ApplicationsRefreshOptions) (*http.Response, error)
-	RemoveProjectFn     func(opt *sonar.ApplicationsRemoveProjectOptions) (*http.Response, error)
-	SearchAllProjectsFn func(opt *sonar.ApplicationsSearchProjectsOptions) ([]sonar.ApplicationProject, *http.Response, error)
-	SearchProjectsFn    func(opt *sonar.ApplicationsSearchProjectsOptions) (*sonar.ApplicationsSearchProjects, *http.Response, error)
-	SetTagsFn           func(opt *sonar.ApplicationsSetTagsOptions) (*http.Response, error)
-	ShowFn              func(opt *sonar.ApplicationsShowOptions) (*sonar.ApplicationsShow, *http.Response, error)
-	ShowLeakFn          func(opt *sonar.ApplicationsShowLeakOptions) (*sonar.ApplicationsShowLeak, *http.Response, error)
-	UpdateFn            func(opt *sonar.ApplicationsUpdateOptions) (*http.Response, error)
-	UpdateBranchFn      func(opt *sonar.ApplicationsUpdateBranchOptions) (*http.Response, error)
+	AddProjectFn    func(opt *sonar.ApplicationsAddProjectOptions) (*http.Response, error)
+	CreateFn        func(opt *sonar.ApplicationsCreateOptions) (*sonar.ApplicationsCreate, *http.Response, error)
+	CreateBranchFn  func(opt *sonar.ApplicationsCreateBranchOptions) (*http.Response, error)
+	DeleteFn        func(opt *sonar.ApplicationsDeleteOptions) (*http.Response, error)
+	DeleteBranchFn  func(opt *sonar.ApplicationsDeleteBranchOptions) (*http.Response, error)
+	RemoveProjectFn func(opt *sonar.ApplicationsRemoveProjectOptions) (*http.Response, error)
+	SetTagsFn       func(opt *sonar.ApplicationsSetTagsOptions) (*http.Response, error)
+	ShowFn          func(opt *sonar.ApplicationsShowOptions) (*sonar.ApplicationsShow, *http.Response, error)
+	UpdateFn        func(opt *sonar.ApplicationsUpdateOptions) (*http.Response, error)
+	UpdateBranchFn  func(opt *sonar.ApplicationsUpdateBranchOptions) (*http.Response, error)
 }
 
 // Ensure MockApplicationsClient implements ApplicationsClient.
@@ -92,15 +88,6 @@ func (m *MockApplicationsClient) DeleteBranch(_ context.Context, opt *sonar.Appl
 	return nil, errNotImplemented
 }
 
-// Refresh implements ApplicationsClient.Refresh.
-func (m *MockApplicationsClient) Refresh(_ context.Context, opt *sonar.ApplicationsRefreshOptions) (*http.Response, error) {
-	if m.RefreshFn != nil {
-		return m.RefreshFn(opt)
-	}
-
-	return nil, errNotImplemented
-}
-
 // RemoveProject implements ApplicationsClient.RemoveProject.
 func (m *MockApplicationsClient) RemoveProject(_ context.Context, opt *sonar.ApplicationsRemoveProjectOptions) (*http.Response, error) {
 	if m.RemoveProjectFn != nil {
@@ -108,24 +95,6 @@ func (m *MockApplicationsClient) RemoveProject(_ context.Context, opt *sonar.App
 	}
 
 	return nil, errNotImplemented
-}
-
-// SearchAllProjects implements ApplicationsClient.SearchAllProjects.
-func (m *MockApplicationsClient) SearchAllProjects(_ context.Context, opt *sonar.ApplicationsSearchProjectsOptions) ([]sonar.ApplicationProject, *http.Response, error) {
-	if m.SearchAllProjectsFn != nil {
-		return m.SearchAllProjectsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// SearchProjects implements ApplicationsClient.SearchProjects.
-func (m *MockApplicationsClient) SearchProjects(_ context.Context, opt *sonar.ApplicationsSearchProjectsOptions) (*sonar.ApplicationsSearchProjects, *http.Response, error) {
-	if m.SearchProjectsFn != nil {
-		return m.SearchProjectsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
 }
 
 // SetTags implements ApplicationsClient.SetTags.
@@ -141,15 +110,6 @@ func (m *MockApplicationsClient) SetTags(_ context.Context, opt *sonar.Applicati
 func (m *MockApplicationsClient) Show(_ context.Context, opt *sonar.ApplicationsShowOptions) (*sonar.ApplicationsShow, *http.Response, error) {
 	if m.ShowFn != nil {
 		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// ShowLeak implements ApplicationsClient.ShowLeak.
-func (m *MockApplicationsClient) ShowLeak(_ context.Context, opt *sonar.ApplicationsShowLeakOptions) (*sonar.ApplicationsShowLeak, *http.Response, error) {
-	if m.ShowLeakFn != nil {
-		return m.ShowLeakFn(opt)
 	}
 
 	return nil, nil, errNotImplemented

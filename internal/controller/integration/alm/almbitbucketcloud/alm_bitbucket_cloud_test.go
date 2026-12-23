@@ -294,9 +294,8 @@ func TestObserve(t *testing.T) {
 
 			kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tc.objects...).Build()
 			e := &external{
-				kubeClient:         kubeClient,
-				integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{},
-				settingsClient:     tc.settingsClient,
+				kubeClient:     kubeClient,
+				settingsClient: tc.settingsClient,
 			}
 
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
@@ -387,9 +386,8 @@ func TestCreate(t *testing.T) {
 
 			kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tc.objects...).Build()
 			e := &external{
-				kubeClient:         kubeClient,
-				integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{},
-				settingsClient:     tc.settingsClient,
+				kubeClient:     kubeClient,
+				settingsClient: tc.settingsClient,
 			}
 
 			got, err := e.Create(tc.args.ctx, tc.args.mg)
@@ -540,9 +538,8 @@ func TestUpdate(t *testing.T) { //nolint:gocognit // table-driven test covers al
 
 			kubeClient := builder.Build()
 			e := &external{
-				kubeClient:         kubeClient,
-				integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{},
-				settingsClient:     tc.settingsClient,
+				kubeClient:     kubeClient,
+				settingsClient: tc.settingsClient,
 			}
 
 			got, err := e.Update(tc.args.ctx, tc.args.mg)
@@ -641,8 +638,7 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{
-				integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{},
-				settingsClient:     tc.settingsClient,
+				settingsClient: tc.settingsClient,
 			}
 
 			got, err := e.Delete(tc.args.ctx, tc.args.mg)
@@ -667,7 +663,7 @@ func TestDelete(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	e := &external{integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{}, settingsClient: &fake.MockALMSettingsBitbucketCloudClient{}}
+	e := &external{settingsClient: &fake.MockALMSettingsBitbucketCloudClient{}}
 
 	err := e.Disconnect(context.Background())
 	if err != nil {
@@ -974,8 +970,7 @@ func TestTransportErrorDoesNotLeakSecret(t *testing.T) {
 
 	kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(clientSecretSecret("client-secret", "default", "clientSecret", bitbucketCloudClientSecretValue)).Build()
 	e := &external{
-		kubeClient:         kubeClient,
-		integrationsClient: &fake.MockALMIntegrationsBitbucketCloudClient{},
+		kubeClient: kubeClient,
 		settingsClient: &fake.MockALMSettingsBitbucketCloudClient{
 			CreateBitbucketCloudFn: func(_ *sonar.AlmSettingsCreateBitbucketCloudOptions) (*http.Response, error) {
 				return nil, transportErr()

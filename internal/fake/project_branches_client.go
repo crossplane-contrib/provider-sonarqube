@@ -14,6 +14,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 */
 
+//nolint:dupl // Mock clients intentionally share this three-method structure.
 package fake
 
 import (
@@ -28,24 +29,13 @@ import (
 // MockProjectBranchesClient is a mock implementation of the
 // ProjectBranchesClient interface.
 type MockProjectBranchesClient struct {
-	DeleteFn                         func(opt *sonar.ProjectBranchesDeleteOptions) (*http.Response, error)
 	ListFn                           func(opt *sonar.ProjectBranchesListOptions) (*sonar.ProjectBranchesList, *http.Response, error)
-	RenameFn                         func(opt *sonar.ProjectBranchesRenameOptions) (*http.Response, error)
 	SetAutomaticDeletionProtectionFn func(opt *sonar.ProjectBranchesSetAutomaticDeletionProtectionOptions) (*http.Response, error)
 	SetMainFn                        func(opt *sonar.ProjectBranchesSetMainOptions) (*http.Response, error)
 }
 
 // Ensure MockProjectBranchesClient implements ProjectBranchesClient.
 var _ instance.ProjectBranchesClient = &MockProjectBranchesClient{}
-
-// Delete implements ProjectBranchesClient.Delete.
-func (m *MockProjectBranchesClient) Delete(_ context.Context, opt *sonar.ProjectBranchesDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
-}
 
 // List implements ProjectBranchesClient.List.
 func (m *MockProjectBranchesClient) List(_ context.Context, opt *sonar.ProjectBranchesListOptions) (*sonar.ProjectBranchesList, *http.Response, error) {
@@ -54,15 +44,6 @@ func (m *MockProjectBranchesClient) List(_ context.Context, opt *sonar.ProjectBr
 	}
 
 	return nil, nil, errNotImplemented
-}
-
-// Rename implements ProjectBranchesClient.Rename.
-func (m *MockProjectBranchesClient) Rename(_ context.Context, opt *sonar.ProjectBranchesRenameOptions) (*http.Response, error) {
-	if m.RenameFn != nil {
-		return m.RenameFn(opt)
-	}
-
-	return nil, errNotImplemented
 }
 
 // SetAutomaticDeletionProtection implements

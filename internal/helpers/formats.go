@@ -177,15 +177,6 @@ func IntTimestampToMetaTime(timestamp *int64) *metav1.Time {
 	return &metav1.Time{Time: time.UnixMilli(*timestamp)}
 }
 
-// TimeToMetaTime returns nil if parameter is nil, otherwise metav1.Time value.
-func TimeToMetaTime(t *time.Time) *metav1.Time {
-	if t == nil {
-		return nil
-	}
-
-	return &metav1.Time{Time: *t}
-}
-
 // StringToMetaTime converts a string pointer to a *metav1.Time.
 // It tries the following formats in order: RFC3339 (with colon TZ offset),
 // ISO 8601 without colon TZ offset (e.g. SonarQube's "+0000" format),

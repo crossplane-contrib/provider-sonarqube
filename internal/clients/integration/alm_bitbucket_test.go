@@ -330,13 +330,7 @@ func TestBitbucketClientConstructors(t *testing.T) {
 		BaseURL:  "http://localhost:9000",
 	}
 
-	if got := NewALMIntegrationsBitbucketClient(config); got == nil {
-		t.Fatal("NewALMIntegrationsBitbucketClient() returned nil")
-	}
-
 	if got := NewALMSettingsBitbucketClient(config); got == nil {
 		t.Fatal("NewALMSettingsBitbucketClient() returned nil")
 	}
-
-	_ = &sonar.AlmIntegrationsSearchBitbucketServerReposOptions{}
 }

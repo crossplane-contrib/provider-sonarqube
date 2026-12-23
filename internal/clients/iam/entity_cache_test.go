@@ -82,20 +82,6 @@ func (s *stubProjectsClient) Delete(context.Context, *sonar.ProjectsDeleteOption
 	return okResponse(), nil
 }
 
-// BulkDelete counts the call.
-func (s *stubProjectsClient) BulkDelete(context.Context, *sonar.ProjectsBulkDeleteOptions) (*http.Response, error) {
-	s.calls["BulkDelete"]++
-
-	return okResponse(), nil
-}
-
-// UpdateKey counts the call.
-func (s *stubProjectsClient) UpdateKey(context.Context, *sonar.ProjectsUpdateKeyOptions) (*http.Response, error) {
-	s.calls["UpdateKey"]++
-
-	return okResponse(), nil
-}
-
 // UpdateVisibility counts the call.
 func (s *stubProjectsClient) UpdateVisibility(context.Context, *sonar.ProjectsUpdateVisibilityOptions) (*http.Response, error) {
 	s.calls["UpdateVisibility"]++
@@ -162,24 +148,6 @@ func TestEntityWritesInvalidatePermissions(t *testing.T) {
 		"ProjectDelete": {
 			write: func(_ UsersClient, projects instance.ProjectsClient) error {
 				resp, err := projects.Delete(ctx, &sonar.ProjectsDeleteOptions{Project: testProjectKey}) //nolint:bodyclose // closed via helpers.CloseBody
-				helpers.CloseBody(resp)
-
-				return err
-			},
-			wantGroups: 4, wantUsers: 4,
-		},
-		"ProjectBulkDelete": {
-			write: func(_ UsersClient, projects instance.ProjectsClient) error {
-				resp, err := projects.BulkDelete(ctx, &sonar.ProjectsBulkDeleteOptions{Projects: []string{testProjectKey}}) //nolint:bodyclose // closed via helpers.CloseBody
-				helpers.CloseBody(resp)
-
-				return err
-			},
-			wantGroups: 4, wantUsers: 4,
-		},
-		"ProjectUpdateKey": {
-			write: func(_ UsersClient, projects instance.ProjectsClient) error {
-				resp, err := projects.UpdateKey(ctx, &sonar.ProjectsUpdateKeyOptions{From: testProjectKey, To: "renamed"}) //nolint:bodyclose // closed via helpers.CloseBody
 				helpers.CloseBody(resp)
 
 				return err

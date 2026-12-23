@@ -124,9 +124,8 @@ func (c *connector) Connect(ctx context.Context, almgitlab *v1alpha1.ALMGitLab) 
 	}
 
 	return &external{
-		kubeClient:         c.kube,
-		integrationsClient: integration.NewALMIntegrationsGitLabClient(*config),
-		settingsClient:     integration.NewALMSettingsGitLabClient(*config),
+		kubeClient:     c.kube,
+		settingsClient: integration.NewALMSettingsGitLabClient(*config),
 	}, nil
 }
 
@@ -135,8 +134,6 @@ func (c *connector) Connect(ctx context.Context, almgitlab *v1alpha1.ALMGitLab) 
 type external struct {
 	// kubeClient is the Kubernetes API client that can be used to get and update the managed resource. This is expected to be initialized by the connector when the external client is created.
 	kubeClient client.Client
-	// integration client that can be used to observe and manipulate ALMGitLab resources in SonarQube API. This is expected to be initialized by the connector when the external client is created.
-	integrationsClient integration.ALMIntegrationsGitLabClient
 	// settingsClient can be used to observe and manipulate SonarQube settings related to ALMGitLab integration. This is expected to be initialized by the connector when the external client is created.
 	settingsClient integration.ALMSettingsGitLabClient
 }

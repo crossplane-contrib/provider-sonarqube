@@ -124,9 +124,8 @@ func (c *connector) Connect(ctx context.Context, almBitbucket *v1alpha1.ALMBitbu
 	}
 
 	return &external{
-		kubeClient:         c.kube,
-		integrationsClient: integration.NewALMIntegrationsBitbucketClient(*config),
-		settingsClient:     integration.NewALMSettingsBitbucketClient(*config),
+		kubeClient:     c.kube,
+		settingsClient: integration.NewALMSettingsBitbucketClient(*config),
 	}, nil
 }
 
@@ -136,8 +135,6 @@ func (c *connector) Connect(ctx context.Context, almBitbucket *v1alpha1.ALMBitbu
 type external struct {
 	// kubeClient is the Kubernetes API client that can be used to get and update the managed resource. This is expected to be initialized by the connector when the external client is created.
 	kubeClient client.Client
-	// integrationsClient can be used to observe and manipulate ALMBitbucket resources in SonarQube API. This is expected to be initialized by the connector when the external client is created.
-	integrationsClient integration.ALMIntegrationsBitbucketClient
 	// settingsClient can be used to observe and manipulate SonarQube settings related to ALMBitbucket integration. This is expected to be initialized by the connector when the external client is created.
 	settingsClient integration.ALMSettingsBitbucketClient
 }

@@ -26,7 +26,7 @@ import (
 )
 
 // NewCachedProjectsClient decorates client with scoped, so that creating,
-// deleting, re-keying or changing the visibility of a project invalidates
+// deleting or changing the visibility of a project invalidates
 // the datasets cached in scoped that depend on projects (see
 // cache.EntityProject), or returns client as-is when scoped does not cache.
 func NewCachedProjectsClient(client ProjectsClient, scoped cache.Scoped) ProjectsClient {
@@ -40,8 +40,7 @@ func NewCachedProjectsClient(client ProjectsClient, scoped cache.Scoped) Project
 // cachedProjectsClient is a ProjectsClient that invalidates the cached
 // datasets depending on projects on every project write: creating a
 // project applies a permission template, deleting it drops its permissions
-// and webhooks, re-keying it moves them, and changing its visibility
-// changes its permissions.
+// and webhooks, and changing its visibility changes its permissions.
 type cachedProjectsClient struct {
 	ProjectsClient
 
@@ -65,22 +64,6 @@ func (c *cachedProjectsClient) Delete(ctx context.Context, opt *sonar.ProjectsDe
 	return c.ProjectsClient.Delete(ctx, opt)
 }
 
-// BulkDelete deletes projects, then invalidates the datasets depending on
-// projects.
-func (c *cachedProjectsClient) BulkDelete(ctx context.Context, opt *sonar.ProjectsBulkDeleteOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityProject)
-
-	return c.ProjectsClient.BulkDelete(ctx, opt)
-}
-
-// UpdateKey changes the key of a project, then invalidates the datasets
-// depending on projects.
-func (c *cachedProjectsClient) UpdateKey(ctx context.Context, opt *sonar.ProjectsUpdateKeyOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityProject)
-
-	return c.ProjectsClient.UpdateKey(ctx, opt)
-}
-
 // UpdateVisibility changes the visibility of a project, then invalidates
 // the datasets depending on projects.
 func (c *cachedProjectsClient) UpdateVisibility(ctx context.Context, opt *sonar.ProjectsUpdateVisibilityOptions) (*http.Response, error) {
@@ -90,10 +73,9 @@ func (c *cachedProjectsClient) UpdateVisibility(ctx context.Context, opt *sonar.
 }
 
 // NewCachedQualityGatesClient decorates client with scoped, so that deleting
-// or renaming a Quality Gate, or changing who may edit it, invalidates the
-// datasets cached in scoped that depend on Quality Gates (see
-// cache.EntityQualityGate), or returns client as-is when scoped does not
-// cache.
+// a Quality Gate invalidates the datasets cached in scoped that depend on
+// Quality Gates (see cache.EntityQualityGate), or returns client as-is when
+// scoped does not cache.
 func NewCachedQualityGatesClient(client QualityGatesClient, scoped cache.Scoped) QualityGatesClient {
 	if !scoped.Enabled() {
 		return client
@@ -104,7 +86,7 @@ func NewCachedQualityGatesClient(client QualityGatesClient, scoped cache.Scoped)
 
 // cachedQualityGatesClient is a QualityGatesClient that invalidates the
 // cached datasets depending on Quality Gates whenever a Quality Gate is
-// deleted or renamed, or its editors change.
+// deleted.
 type cachedQualityGatesClient struct {
 	QualityGatesClient
 
@@ -120,49 +102,9 @@ func (c *cachedQualityGatesClient) Delete(ctx context.Context, opt *sonar.Qualit
 	return c.QualityGatesClient.Delete(ctx, opt)
 }
 
-// Rename renames a Quality Gate, then invalidates the datasets depending on
-// Quality Gates.
-func (c *cachedQualityGatesClient) Rename(ctx context.Context, opt *sonar.QualitygatesRenameOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityGate)
-
-	return c.QualityGatesClient.Rename(ctx, opt)
-}
-
-// AddGroup grants a group edit rights on a Quality Gate, then invalidates
-// the datasets depending on Quality Gates.
-func (c *cachedQualityGatesClient) AddGroup(ctx context.Context, opt *sonar.QualitygatesAddGroupOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityGate)
-
-	return c.QualityGatesClient.AddGroup(ctx, opt)
-}
-
-// RemoveGroup revokes a group's edit rights on a Quality Gate, then
-// invalidates the datasets depending on Quality Gates.
-func (c *cachedQualityGatesClient) RemoveGroup(ctx context.Context, opt *sonar.QualitygatesRemoveGroupOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityGate)
-
-	return c.QualityGatesClient.RemoveGroup(ctx, opt)
-}
-
-// AddUser grants a user edit rights on a Quality Gate, then invalidates the
-// datasets depending on Quality Gates.
-func (c *cachedQualityGatesClient) AddUser(ctx context.Context, opt *sonar.QualitygatesAddUserOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityGate)
-
-	return c.QualityGatesClient.AddUser(ctx, opt)
-}
-
-// RemoveUser revokes a user's edit rights on a Quality Gate, then
-// invalidates the datasets depending on Quality Gates.
-func (c *cachedQualityGatesClient) RemoveUser(ctx context.Context, opt *sonar.QualitygatesRemoveUserOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityGate)
-
-	return c.QualityGatesClient.RemoveUser(ctx, opt)
-}
-
 // NewCachedQualityProfilesClient decorates client with scoped, so that
-// deleting or renaming a Quality Profile, or changing who may edit it,
-// invalidates the datasets cached in scoped that depend on Quality Profiles
+// deleting or renaming a Quality Profile invalidates the datasets cached in
+// scoped that depend on Quality Profiles
 // (see cache.EntityQualityProfile), or returns client as-is when scoped
 // does not cache.
 func NewCachedQualityProfilesClient(client QualityProfilesClient, scoped cache.Scoped) QualityProfilesClient {
@@ -175,7 +117,7 @@ func NewCachedQualityProfilesClient(client QualityProfilesClient, scoped cache.S
 
 // cachedQualityProfilesClient is a QualityProfilesClient that invalidates
 // the cached datasets depending on Quality Profiles whenever a Quality
-// Profile is deleted or renamed, or its editors change.
+// Profile is deleted or renamed.
 type cachedQualityProfilesClient struct {
 	QualityProfilesClient
 
@@ -197,36 +139,4 @@ func (c *cachedQualityProfilesClient) Rename(ctx context.Context, opt *sonar.Qua
 	defer c.cache.InvalidateEntities(cache.EntityQualityProfile)
 
 	return c.QualityProfilesClient.Rename(ctx, opt)
-}
-
-// AddGroup grants a group edit rights on a Quality Profile, then invalidates
-// the datasets depending on Quality Profiles.
-func (c *cachedQualityProfilesClient) AddGroup(ctx context.Context, opt *sonar.QualityprofilesAddGroupOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityProfile)
-
-	return c.QualityProfilesClient.AddGroup(ctx, opt)
-}
-
-// RemoveGroup revokes a group's edit rights on a Quality Profile, then
-// invalidates the datasets depending on Quality Profiles.
-func (c *cachedQualityProfilesClient) RemoveGroup(ctx context.Context, opt *sonar.QualityprofilesRemoveGroupOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityProfile)
-
-	return c.QualityProfilesClient.RemoveGroup(ctx, opt)
-}
-
-// AddUser grants a user edit rights on a Quality Profile, then invalidates
-// the datasets depending on Quality Profiles.
-func (c *cachedQualityProfilesClient) AddUser(ctx context.Context, opt *sonar.QualityprofilesAddUserOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityProfile)
-
-	return c.QualityProfilesClient.AddUser(ctx, opt)
-}
-
-// RemoveUser revokes a user's edit rights on a Quality Profile, then
-// invalidates the datasets depending on Quality Profiles.
-func (c *cachedQualityProfilesClient) RemoveUser(ctx context.Context, opt *sonar.QualityprofilesRemoveUserOptions) (*http.Response, error) {
-	defer c.cache.InvalidateEntities(cache.EntityQualityProfile)
-
-	return c.QualityProfilesClient.RemoveUser(ctx, opt)
 }

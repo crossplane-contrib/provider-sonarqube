@@ -30,7 +30,6 @@ import (
 // It handles all the operations related to Project Tags in SonarQube,
 // such as searching and setting project tags.
 type ProjectTagsClient interface {
-	Search(ctx context.Context, opt *sonar.ProjectTagsSearchOptions) (*sonar.ProjectTagsSearch, *http.Response, error)
 	Set(ctx context.Context, opt *sonar.ProjectTagsSetOptions) (*http.Response, error)
 }
 

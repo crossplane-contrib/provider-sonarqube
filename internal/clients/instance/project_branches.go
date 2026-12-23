@@ -30,9 +30,7 @@ import (
 // ProjectBranchesClient is the interface for interacting with
 // SonarQube Project Branches API.
 type ProjectBranchesClient interface {
-	Delete(ctx context.Context, opt *sonar.ProjectBranchesDeleteOptions) (*http.Response, error)
 	List(ctx context.Context, opt *sonar.ProjectBranchesListOptions) (*sonar.ProjectBranchesList, *http.Response, error)
-	Rename(ctx context.Context, opt *sonar.ProjectBranchesRenameOptions) (*http.Response, error)
 	SetAutomaticDeletionProtection(ctx context.Context, opt *sonar.ProjectBranchesSetAutomaticDeletionProtectionOptions) (*http.Response, error)
 	SetMain(ctx context.Context, opt *sonar.ProjectBranchesSetMainOptions) (*http.Response, error)
 }
@@ -50,16 +48,6 @@ func NewProjectBranchesClient(clientConfig common.Config) ProjectBranchesClient 
 func GenerateProjectBranchesListOptions(projectKey string) *sonar.ProjectBranchesListOptions {
 	return &sonar.ProjectBranchesListOptions{
 		Project: projectKey,
-	}
-}
-
-// GenerateProjectBranchesDeleteOptions generates the options for deleting a
-// branch of a SonarQube Project based on the provided project key
-// and branch key.
-func GenerateProjectBranchesDeleteOptions(projectKey, branchKey string) *sonar.ProjectBranchesDeleteOptions {
-	return &sonar.ProjectBranchesDeleteOptions{
-		Project: projectKey,
-		Branch:  branchKey,
 	}
 }
 

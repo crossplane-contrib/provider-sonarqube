@@ -1,7 +1,7 @@
 # A Project without defaultBranch converges whatever its main branch is called
 
 **Status:** PROVED. Refuted before [#188](https://github.com/crossplane-contrib/provider-sonarqube/pull/188), which fixed it.
-**Code:** `internal/clients/instance/project.go:147` (`IsProjectUpToDate`),
+**Code:** `internal/clients/instance/project.go:131` (`IsProjectUpToDate`),
 `internal/controller/instance/project/update.go:157` (`updateDefaultBranch`)
 
 ## Statement

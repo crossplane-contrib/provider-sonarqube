@@ -359,66 +359,6 @@ func TestIsQualityGateConditionUpToDate(t *testing.T) {
 	}
 }
 
-// TestLateInitializeQualityGateCondition tests late init of conditions.
-func TestLateInitializeQualityGateCondition(t *testing.T) {
-	t.Parallel()
-
-	tests := map[string]struct {
-		params      *v1alpha1.QualityGateConditionParameters
-		observation *v1alpha1.QualityGateConditionObservation
-		wantOp      *string
-	}{
-		"NilParamsDoesNothing": {
-			params:      nil,
-			observation: &v1alpha1.QualityGateConditionObservation{Op: "LT"},
-			wantOp:      nil,
-		},
-		"NilObservationDoesNothing": {
-			params:      &v1alpha1.QualityGateConditionParameters{Metric: "coverage"},
-			observation: nil,
-			wantOp:      nil,
-		},
-		"NilOpGetsInitialized": {
-			params:      &v1alpha1.QualityGateConditionParameters{Metric: "coverage", Op: nil},
-			observation: &v1alpha1.QualityGateConditionObservation{Op: "LT"},
-			wantOp:      new("LT"),
-		},
-		"ExistingOpNotOverwritten": {
-			params:      &v1alpha1.QualityGateConditionParameters{Metric: "coverage", Op: new("GT")},
-			observation: &v1alpha1.QualityGateConditionObservation{Op: "LT"},
-			wantOp:      new("GT"),
-		},
-	}
-
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-
-			LateInitializeQualityGateCondition(tc.params, tc.observation)
-
-			if tc.params == nil {
-				return
-			}
-
-			if tc.wantOp == nil && tc.params.Op != nil {
-				t.Errorf("LateInitializeQualityGateCondition() Op = %v, want nil", *tc.params.Op)
-
-				return
-			}
-
-			if tc.wantOp != nil && tc.params.Op == nil {
-				t.Errorf("LateInitializeQualityGateCondition() Op = nil, want %v", *tc.wantOp)
-
-				return
-			}
-
-			if tc.wantOp != nil && tc.params.Op != nil && *tc.params.Op != *tc.wantOp {
-				t.Errorf("LateInitializeQualityGateCondition() Op = %v, want %v", *tc.params.Op, *tc.wantOp)
-			}
-		})
-	}
-}
-
 // TestGenerateQualityGateConditionsAssociation tests association generation.
 func TestGenerateQualityGateConditionsAssociation(t *testing.T) {
 	t.Parallel()

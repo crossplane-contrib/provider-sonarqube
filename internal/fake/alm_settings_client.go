@@ -28,31 +28,19 @@ import (
 // MockALMSettingsClient is a mock implementation of the ALMSettingsClient
 // interface.
 type MockALMSettingsClient struct {
-	CountBindingFn             func(opt *sonar.AlmSettingsCountBindingOptions) (*sonar.AlmSettingsCountBinding, *http.Response, error)
 	DeleteFn                   func(opt *sonar.AlmSettingsDeleteOptions) (*http.Response, error)
 	DeleteBindingFn            func(opt *sonar.AlmSettingsDeleteBindingOptions) (*http.Response, error)
 	GetBindingFn               func(opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error)
-	ListFn                     func(opt *sonar.AlmSettingsListOptions) (*sonar.AlmSettingsList, *http.Response, error)
 	ListDefinitionsFn          func() (*sonar.AlmSettingsListDefinitions, *http.Response, error)
 	SetAzureBindingFn          func(opt *sonar.AlmSettingsSetAzureBindingOptions) (*http.Response, error)
 	SetBitbucketBindingFn      func(opt *sonar.AlmSettingsSetBitbucketBindingOptions) (*http.Response, error)
 	SetBitbucketCloudBindingFn func(opt *sonar.AlmSettingsSetBitbucketCloudBindingOptions) (*http.Response, error)
 	SetGithubBindingFn         func(opt *sonar.AlmSettingsSetGithubBindingOptions) (*http.Response, error)
 	SetGitlabBindingFn         func(opt *sonar.AlmSettingsSetGitlabBindingOptions) (*http.Response, error)
-	ValidateFn                 func(opt *sonar.AlmSettingsValidateOptions) (*sonar.AlmSettingsValidation, *http.Response, error)
 }
 
 // Ensure MockALMSettingsClient implements ALMSettingsClient.
 var _ integration.ALMSettingsClient = &MockALMSettingsClient{}
-
-// CountBinding implements ALMSettingsClient.CountBinding.
-func (m *MockALMSettingsClient) CountBinding(_ context.Context, opt *sonar.AlmSettingsCountBindingOptions) (*sonar.AlmSettingsCountBinding, *http.Response, error) {
-	if m.CountBindingFn != nil {
-		return m.CountBindingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
 
 // Delete implements ALMSettingsClient.Delete.
 func (m *MockALMSettingsClient) Delete(_ context.Context, opt *sonar.AlmSettingsDeleteOptions) (*http.Response, error) {
@@ -76,15 +64,6 @@ func (m *MockALMSettingsClient) DeleteBinding(_ context.Context, opt *sonar.AlmS
 func (m *MockALMSettingsClient) GetBinding(_ context.Context, opt *sonar.AlmSettingsGetBindingOptions) (*sonar.AlmSettingsGetBinding, *http.Response, error) {
 	if m.GetBindingFn != nil {
 		return m.GetBindingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
-}
-
-// List implements ALMSettingsClient.List.
-func (m *MockALMSettingsClient) List(_ context.Context, opt *sonar.AlmSettingsListOptions) (*sonar.AlmSettingsList, *http.Response, error) {
-	if m.ListFn != nil {
-		return m.ListFn(opt)
 	}
 
 	return nil, nil, errNotImplemented
@@ -142,13 +121,4 @@ func (m *MockALMSettingsClient) SetGitlabBinding(_ context.Context, opt *sonar.A
 	}
 
 	return nil, errNotImplemented
-}
-
-// Validate implements ALMSettingsClient.Validate.
-func (m *MockALMSettingsClient) Validate(_ context.Context, opt *sonar.AlmSettingsValidateOptions) (*sonar.AlmSettingsValidation, *http.Response, error) {
-	if m.ValidateFn != nil {
-		return m.ValidateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
 }

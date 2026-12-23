@@ -200,17 +200,3 @@ func AreInstanceNewCodePeriodsUpToDate(spec *v1alpha1.NewCodePeriodParameters, o
 
 	return ptr.Deref(spec.Value, "") == observation.Value
 }
-
-// LateInitializeInstanceNewCodePeriod fills the empty fields of the desired
-// instance-wide default new code period with the observed ones.
-func LateInitializeInstanceNewCodePeriod(spec *v1alpha1.NewCodePeriodParameters, observation *v1alpha1.NewCodePeriodObservation) {
-	if spec == nil || observation == nil {
-		return
-	}
-
-	if spec.Type == "" {
-		spec.Type = observation.Type
-	}
-
-	helpers.AssignIfNil(&spec.Value, observation.Value)
-}

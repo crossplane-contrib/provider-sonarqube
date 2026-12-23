@@ -397,10 +397,6 @@ func TestGitHubClientConstructors(t *testing.T) {
 		BaseURL:  "http://localhost:9000",
 	}
 
-	if got := NewALMIntegrationsGitHubClient(config); got == nil {
-		t.Fatal("NewALMIntegrationsGitHubClient() returned nil")
-	}
-
 	if got := NewALMSettingsGitHubClient(config); got == nil {
 		t.Fatal("NewALMSettingsGitHubClient() returned nil")
 	}

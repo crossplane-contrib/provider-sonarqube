@@ -46,14 +46,10 @@ const (
 
 // RulesClient is the client for SonarQube Rules API.
 type RulesClient interface {
-	App(ctx context.Context) (v *sonar.RulesApp, resp *http.Response, err error)
 	Create(ctx context.Context, opt *sonar.RulesCreateOptions) (v *sonar.RulesCreate, resp *http.Response, err error)
 	Delete(ctx context.Context, opt *sonar.RulesDeleteOptions) (resp *http.Response, err error)
-	List(ctx context.Context, opt *sonar.RulesListOptions) (v *string, resp *http.Response, err error)
-	Repositories(ctx context.Context, opt *sonar.RulesRepositoriesOptions) (v *sonar.RulesRepositories, resp *http.Response, err error)
 	Search(ctx context.Context, opt *sonar.RulesSearchOptions) (v *sonar.RulesSearch, resp *http.Response, err error)
 	Show(ctx context.Context, opt *sonar.RulesShowOptions) (v *sonar.RulesShow, resp *http.Response, err error)
-	Tags(ctx context.Context, opt *sonar.RulesTagsOptions) (v *sonar.RulesTags, resp *http.Response, err error)
 	Update(ctx context.Context, opt *sonar.RulesUpdateOptions) (v *sonar.RulesUpdate, resp *http.Response, err error)
 }
 
