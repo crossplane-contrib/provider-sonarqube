@@ -27,101 +27,40 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
-)
-
-const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 )
 
 // SetupGated adds a controller that reconciles PermissionsTemplate
 // managed resources with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup PermissionsTemplate controller"))
-		}
-	}, v1alpha1.PermissionsTemplateGroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup configures and registers the PermissionsTemplate managed reconciler.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.PermissionsTemplateGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.PermissionsTemplate](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: iam.NewPermissionsTemplatesClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.PermissionsTemplateList{})
-	if err != nil {
-		return err
+// newController returns the description of the PermissionsTemplate
+// controller.
+func newController() generic.Controller[*v1alpha1.PermissionsTemplate] {
+	return generic.Controller[*v1alpha1.PermissionsTemplate]{
+		GVK:    v1alpha1.PermissionsTemplateGroupVersionKind,
+		Object: &v1alpha1.PermissionsTemplate{},
+		List:   &v1alpha1.PermissionsTemplateList{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.PermissionsTemplate] {
+			return &external{client: iam.NewPermissionsTemplatesClient(config), cache: cache.ForConfig(config)}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.PermissionsTemplateGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.PermissionsTemplate{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method
-// is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) iam.PermissionsTemplatesClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, permissionstemplate *v1alpha1.PermissionsTemplate) (managed.TypedExternalClient[*v1alpha1.PermissionsTemplate], error) {
-	err := c.usage.Track(ctx, permissionstemplate)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, permissionstemplate)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{client: svc, cache: cache.ForConfig(*config)}, nil
 }
 
 // external implements the ExternalClient interface for
 // PermissionsTemplate resources.
 type external struct {
+	generic.NopDisconnecter
+
 	// client is used to interact with SonarQube PermissionsTemplate API
 	client iam.PermissionsTemplatesClient
 	// cache holds the template data shared between reconciles. The zero
@@ -172,10 +111,4 @@ func (c *external) Delete(ctx context.Context, permissionsTemplate *v1alpha1.Per
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect performs external client cleanup; this client has no
-// persistent resources.
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }
