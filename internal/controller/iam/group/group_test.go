@@ -28,7 +28,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
@@ -42,6 +41,7 @@ import (
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/iam/v1alpha1"
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/iam"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -709,7 +709,7 @@ func TestDelete(t *testing.T) {
 func TestDisconnect(t *testing.T) {
 	t.Parallel()
 
-	e := &external{groupClient: &fake.MockGroupsClient{}, permissionsClient: &fake.MockPermissionsClient{}}
+	e := &external{}
 
 	err := e.Disconnect(context.Background())
 	if err != nil {
@@ -748,18 +748,15 @@ func TestConnectTrackUsageError(t *testing.T) {
 		},
 	}
 
-	c := &connector{
-		kube:  kubeClient,
-		usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := newController().Connector(kubeClient)
 
 	_, err = c.Connect(context.Background(), group)
 	if err == nil {
 		t.Fatal("Connect() expected error, got nil")
 	}
 
-	if !strings.Contains(err.Error(), errTrackPCUsage) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), errTrackPCUsage)
+	if !strings.Contains(err.Error(), generic.ErrTrackPCUsage) {
+		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrTrackPCUsage)
 	}
 }
 
@@ -795,18 +792,15 @@ func TestConnectGetConfigError(t *testing.T) {
 	}
 	group.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
 
-	c := &connector{
-		kube:  kubeClient,
-		usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := newController().Connector(kubeClient)
 
 	_, err = c.Connect(context.Background(), group)
 	if err == nil {
 		t.Fatal("Connect() expected error, got nil")
 	}
 
-	if !strings.Contains(err.Error(), errGetPC) {
-		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), errGetPC)
+	if !strings.Contains(err.Error(), generic.ErrGetPC) {
+		t.Fatalf("Connect() error = %q, want to contain %q", err.Error(), generic.ErrGetPC)
 	}
 }
 
@@ -868,10 +862,7 @@ func TestConnectSuccess(t *testing.T) {
 	}
 	group.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-	c := &connector{
-		kube:  kubeClient,
-		usage: resource.NewProviderConfigUsageTracker(kubeClient, &apisv1alpha1.ProviderConfigUsage{}),
-	}
+	c := newController().Connector(kubeClient)
 
 	got, err := c.Connect(context.Background(), group)
 	if err != nil {

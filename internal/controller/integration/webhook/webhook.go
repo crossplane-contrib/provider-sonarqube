@@ -31,22 +31,16 @@ import (
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errListWebhooks indicates webhook list API call failed.
 	errListWebhooks = "cannot list webhooks"
 	// errCreateWebhook indicates webhook create API call failed.
@@ -69,78 +63,25 @@ const (
 // SetupGated adds a controller that reconciles Webhook managed resources
 // with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup Webhook controller"))
-		}
-	}, v1alpha1.WebhookGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles Webhook managed resources.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.WebhookGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithTypedExternalConnector[*v1alpha1.Webhook](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: integration.NewWebhooksClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.WebhookList{})
-	if err != nil {
-		return err
+// newController returns the description of the Webhook controller.
+func newController() generic.Controller[*v1alpha1.Webhook] {
+	return generic.Controller[*v1alpha1.Webhook]{
+		GVK:    v1alpha1.WebhookGroupVersionKind,
+		Object: &v1alpha1.Webhook{},
+		List:   &v1alpha1.WebhookList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.Webhook] {
+			return &external{kubeClient: kube, client: integration.NewWebhooksClient(config)}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.WebhookGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.Webhook{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) integration.WebhooksClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, webhook *v1alpha1.Webhook) (managed.TypedExternalClient[*v1alpha1.Webhook], error) {
-	err := c.usage.Track(ctx, webhook)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, webhook)
-	if err != nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	if config == nil {
-		return nil, errors.Wrap(errors.New("empty configuration returned"), errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{kubeClient: c.kube, client: svc}, nil
 }
 
 // external implements the ExternalClient interface for Webhook resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kubeClient client.Client
 	client     integration.WebhooksClient
 }
@@ -266,11 +207,6 @@ func (c *external) Delete(ctx context.Context, webhookCR *v1alpha1.Webhook) (man
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op for the Webhook controller.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // readSecret fetches the HMAC secret value from the referenced Kubernetes

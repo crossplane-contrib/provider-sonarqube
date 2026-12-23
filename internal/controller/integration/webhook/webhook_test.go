@@ -27,7 +27,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
@@ -41,6 +40,7 @@ import (
 	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -596,14 +596,11 @@ func TestConnect(t *testing.T) {
 		}
 
 		kube := fakekube.NewClientBuilder().WithScheme(scheme).Build()
-		c := &connector{
-			kube:  kube,
-			usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-		}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), newTestWebhook("", nil))
 
-		checkError(t, "Connect", errTrackPCUsage, err)
+		checkError(t, "Connect", generic.ErrTrackPCUsage, err)
 	})
 
 	t.Run("GetConfigError", func(t *testing.T) {
@@ -626,14 +623,11 @@ func TestConnect(t *testing.T) {
 		wh := newTestWebhook("", nil)
 		wh.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "missing-pc", Kind: "ProviderConfig"})
 
-		c := &connector{
-			kube:  kube,
-			usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-		}
+		c := newController().Connector(kube)
 
 		_, err := c.Connect(context.Background(), wh)
 
-		checkError(t, "Connect", errGetPC, err)
+		checkError(t, "Connect", generic.ErrGetPC, err)
 	})
 
 	t.Run("Success", func(t *testing.T) {
@@ -679,13 +673,7 @@ func TestConnect(t *testing.T) {
 		wh := newTestWebhook("", nil)
 		wh.SetProviderConfigReference(&xpv1.ProviderConfigReference{Name: "pc", Kind: "ProviderConfig"})
 
-		c := &connector{
-			kube:  kube,
-			usage: resource.NewProviderConfigUsageTracker(kube, &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: func(cfg common.Config) integration.WebhooksClient {
-				return &fake.MockWebhooksClient{}
-			},
-		}
+		c := newController().Connector(kube)
 
 		got, err := c.Connect(context.Background(), wh)
 		if err != nil {
