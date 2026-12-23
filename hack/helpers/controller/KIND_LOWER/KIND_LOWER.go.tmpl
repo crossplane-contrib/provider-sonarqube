@@ -21,128 +21,55 @@ import (
 	"fmt"
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-
+	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/pkg/errors"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
-
 	{{ .Env.APIVERSION | strings.ToLower }} "{{ .Env.PROJECT_REPO | strings.ToLower }}/apis/{{ .Env.GROUP | strings.ToLower }}/{{ .Env.APIVERSION | strings.ToLower }}"
-	apisv1alpha1 "{{ .Env.PROJECT_REPO | strings.ToLower }}/apis/v1alpha1"
 	"{{ .Env.PROJECT_REPO | strings.ToLower }}/internal/clients/common"
 	"{{ .Env.PROJECT_REPO | strings.ToLower }}/internal/clients/{{ .Env.GROUP | strings.ToLower }}"
+	"{{ .Env.PROJECT_REPO | strings.ToLower }}/internal/controller/generic"
 	"{{ .Env.PROJECT_REPO | strings.ToLower }}/internal/helpers"
 )
 
-const (
-	errNot{{ .Env.KIND }}   = "managed resource is not a {{ .Env.KIND }} custom resource"
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	errGetPC    = "cannot get ProviderConfig"
-
-	errExternalNameNotSet = "external name is not set for {{ .Env.KIND }} resource %s"
-)
+// errExternalNameNotSet indicates the external name is not set.
+const errExternalNameNotSet = "external name is not set for {{ .Env.KIND }} resource %s"
 
 // SetupGated adds a controller that reconciles {{ .Env.KIND }} managed resources with safe-start support.
-func SetupGated(mgr ctrl.Manager, o helpers.Options) error {
-	o.Gate.Register(func() {
-		err := Setup(mgr, o)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup {{ .Env.KIND }} controller"))
-		}
-	}, v1alpha1.{{ .Env.KIND }}GroupVersionKind)
-
-	return nil
+func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
+	return newController().SetupGated(mgr, options)
 }
 
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.{{ .Env.KIND }}GroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithExternalConnector(&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: {{ .Env.GROUP | strings.ToLower }}.New{{ .Env.KIND }}sClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.{{ .Env.KIND }}List{})
-	if err != nil {
-		return err
+// newController returns the description of the {{ .Env.KIND }} controller.
+func newController() generic.Controller[*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}] {
+	return generic.Controller[*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}]{
+		GVK:    {{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}GroupVersionKind,
+		Object: &{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}{},
+		List:   &{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}List{},
+		NewExternal: func(_ client.Client, config common.Config) managed.TypedExternalClient[*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}] {
+			return &external{client: {{ .Env.GROUP | strings.ToLower }}.New{{ .Env.KIND }}sClient(config)}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.{{ .Env.KIND }}GroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.{{ .Env.KIND }}{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) {{ .Env.GROUP | strings.ToLower }}.{{ .Env.KIND }}sClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, managedResource resource.Managed) (managed.ExternalClient, error) {
-	{{ .Env.KIND  | strings.ToLower }}, isValid := managedResource.(*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }})
-	if !isValid {
-		return nil, errors.New(errNot{{ .Env.KIND }})
-	}
-
-	err := c.usage.Track(ctx, {{ .Env.KIND  | strings.ToLower }})
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	// Switch to ModernManaged resource to get ProviderConfigRef
-	modernManaged, isValid := managedResource.(resource.ModernManaged)
-	if !isValid {
-		return nil, errors.New("managed resource is not a ModernManaged")
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, modernManaged)
-	if err != nil || config == nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	svc := c.newServiceFn(*config)
-
-	return &external{client: svc}, nil
 }
 
 // An ExternalClient observes, then either creates, updates, or deletes an
 // external resource to ensure it reflects the managed resource's desired state.
 type external struct {
+	generic.NopDisconnecter
+
 	// client is used to interact with SonarQube {{ .Env.KIND }} API
 	client {{ .Env.GROUP | strings.ToLower }}.{{ .Env.KIND }}sClient
 }
 
 // Observe observes the {{ .Env.KIND }} corresponding external resource using the SonarQube API, and returns an ExternalObservation.
 // It is used to determine if the resource exists, is up to date, and late initialize the spec if needed.
-func (c *external) Observe(ctx context.Context, mg resource.Managed) (managed.ExternalObservation, error) {
-	cr, ok := mg.(*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }})
-	if !ok {
-		return managed.ExternalObservation{}, errors.New(errNot{{ .Env.KIND }})
-	}
-
+func (c *external) Observe(ctx context.Context, cr *{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}) (managed.ExternalObservation, error) {
 	// Use external name as the identifier to get the resource
 	externalName := meta.GetExternalName(cr)
 	if externalName == "" {
 		return managed.ExternalObservation{
-		ResourceExists: false,
+			ResourceExists: false,
 		}, nil
 	}
 
@@ -179,12 +106,7 @@ func (c *external) Observe(ctx context.Context, mg resource.Managed) (managed.Ex
 
 // Create creates the {{ .Env.KIND }} external resource using the SonarQube API, based on the desired state of the managed resource. It returns an ExternalCreation which may include connection details to be stored in a secret.
 // It also sets the external name of the managed resource to the identifier of the created external resource if it is not already set.
-func (c *external) Create(ctx context.Context, mg resource.Managed) (managed.ExternalCreation, error) {
-	cr, ok := mg.(*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }})
-	if !ok {
-		return managed.ExternalCreation{}, errors.New(errNot{{ .Env.KIND }})
-	}
-
+func (c *external) Create(ctx context.Context, cr *{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}) (managed.ExternalCreation, error) {
 	// TODO: Use c.client to create the {{ .Env.KIND }} resource in SonarQube API based on the desired state in `cr.Spec.ForProvider`.
 	var externalName string
 
@@ -199,12 +121,7 @@ func (c *external) Create(ctx context.Context, mg resource.Managed) (managed.Ext
 }
 
 // Update updates the {{ .Env.KIND }} corresponding external resource to reflect the desired state of the managed resource. It returns an ExternalUpdate which may include connection details to be stored in a secret.
-func (c *external) Update(ctx context.Context, mg resource.Managed) (managed.ExternalUpdate, error) {
-	cr, ok := mg.(*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }})
-	if !ok {
-		return managed.ExternalUpdate{}, errors.New(errNot{{ .Env.KIND }})
-	}
-
+func (c *external) Update(ctx context.Context, cr *{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}) (managed.ExternalUpdate, error) {
 	externalName := meta.GetExternalName(cr)
 	if externalName == "" {
 		return managed.ExternalUpdate{}, fmt.Errorf(errExternalNameNotSet, cr.Name)
@@ -220,12 +137,7 @@ func (c *external) Update(ctx context.Context, mg resource.Managed) (managed.Ext
 }
 
 // Delete deletes the {{ .Env.KIND }} corresponding external resource using the SonarQube API. It returns an ExternalDelete which may include connection details to be stored in a secret.
-func (c *external) Delete(ctx context.Context, mg resource.Managed) (managed.ExternalDelete, error) {
-	cr, ok := mg.(*{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }})
-	if !ok {
-		return managed.ExternalDelete{}, errors.New(errNot{{ .Env.KIND }})
-	}
-
+func (c *external) Delete(ctx context.Context, cr *{{ .Env.APIVERSION | strings.ToLower }}.{{ .Env.KIND }}) (managed.ExternalDelete, error) {
 	cr.Status.SetConditions(xpv1.Deleting())
 
 	// Use external name as the identifier to delete the resource
@@ -237,8 +149,4 @@ func (c *external) Delete(ctx context.Context, mg resource.Managed) (managed.Ext
 	// TODO: Use c.client to delete the {{ .Env.KIND }} resource from SonarQube API.
 
 	return managed.ExternalDelete{}, nil
-}
-
-func (c *external) Disconnect(ctx context.Context) error {
-	return nil
 }

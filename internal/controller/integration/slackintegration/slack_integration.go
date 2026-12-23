@@ -25,9 +25,7 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/ratelimiter"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
 	"github.com/pkg/errors"
 	"k8s.io/utils/ptr"
@@ -35,17 +33,13 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/integration/v1alpha1"
-	apisv1alpha1 "github.com/crossplane/provider-sonarqube/apis/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
 	"github.com/crossplane/provider-sonarqube/internal/clients/integration"
+	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
 const (
-	// errTrackPCUsage indicates ProviderConfig usage tracking failed.
-	errTrackPCUsage = "cannot track ProviderConfig usage"
-	// errGetPC indicates ProviderConfig retrieval failed.
-	errGetPC = "cannot get ProviderConfig"
 	// errListConfigurations indicates the Slack configuration list call
 	// failed.
 	errListConfigurations = "cannot list Slack configurations"
@@ -86,82 +80,32 @@ const (
 // SetupGated adds a controller that reconciles SlackIntegration managed
 // resources with safe-start support.
 func SetupGated(mgr ctrl.Manager, options helpers.Options) error {
-	options.Gate.Register(func() {
-		err := Setup(mgr, options)
-		if err != nil {
-			panic(errors.Wrap(err, "cannot setup SlackIntegration controller"))
-		}
-	}, v1alpha1.SlackIntegrationGroupVersionKind)
-
-	return nil
+	return newController().SetupGated(mgr, options)
 }
 
-// Setup adds a controller that reconciles SlackIntegration managed
-// resources.
-//
-// The external name is the ID SonarQube assigns to the configuration, so
-// the default initializer, which would set it to the resource name, is
-// disabled. As SonarQube supports a single Slack configuration per instance,
-// Create takes over the existing one: a creation whose result was lost is
-// found again, which makes the external name deterministic.
-func Setup(mgr ctrl.Manager, options helpers.Options) error {
-	name := managed.ControllerName(v1alpha1.SlackIntegrationGroupKind)
-
-	opts := helpers.ReconcilerOptions(mgr, name, options,
-		managed.WithInitializers(),
-		managed.WithDeterministicExternalName(true),
-		managed.WithTypedExternalConnector[*v1alpha1.SlackIntegration](&connector{
-			kube:         mgr.GetClient(),
-			usage:        resource.NewProviderConfigUsageTracker(mgr.GetClient(), &apisv1alpha1.ProviderConfigUsage{}),
-			newServiceFn: integration.NewSlackIntegrationsClient,
-		}),
-	)
-
-	err := helpers.AddMRStateRecorder(mgr, options, &v1alpha1.SlackIntegrationList{})
-	if err != nil {
-		return err
+// newController returns the description of the SlackIntegration controller.
+func newController() generic.Controller[*v1alpha1.SlackIntegration] {
+	return generic.Controller[*v1alpha1.SlackIntegration]{
+		GVK:    v1alpha1.SlackIntegrationGroupVersionKind,
+		Object: &v1alpha1.SlackIntegration{},
+		List:   &v1alpha1.SlackIntegrationList{},
+		NewExternal: func(kube client.Client, config common.Config) managed.TypedExternalClient[*v1alpha1.SlackIntegration] {
+			return &external{kubeClient: kube, client: integration.NewSlackIntegrationsClient(config)}
+		},
+		Options: func(client.Client) []managed.ReconcilerOption {
+			return []managed.ReconcilerOption{
+				managed.WithInitializers(),
+				managed.WithDeterministicExternalName(true),
+			}
+		},
 	}
-
-	reconciler := managed.NewReconciler(mgr, resource.ManagedKind(v1alpha1.SlackIntegrationGroupVersionKind), opts...)
-
-	return ctrl.NewControllerManagedBy(mgr).
-		Named(name).
-		WithOptions(options.ForControllerRuntime()).
-		WithEventFilter(resource.DesiredStateChanged()).
-		For(&v1alpha1.SlackIntegration{}).
-		Complete(ratelimiter.NewReconciler(name, reconciler, options.GlobalRateLimiter))
-}
-
-// A connector is expected to produce an ExternalClient when its Connect
-// method is called.
-type connector struct {
-	kube         client.Client
-	usage        *resource.ProviderConfigUsageTracker
-	newServiceFn func(config common.Config) integration.SlackIntegrationsClient
-}
-
-// Connect typically produces an ExternalClient by:
-// 1. Tracking that the managed resource is using a ProviderConfig.
-// 2. Getting the managed resource's ProviderConfig.
-// 3. Getting the credentials specified by the ProviderConfig.
-// 4. Using the credentials to form a client.
-func (c *connector) Connect(ctx context.Context, slack *v1alpha1.SlackIntegration) (managed.TypedExternalClient[*v1alpha1.SlackIntegration], error) {
-	err := c.usage.Track(ctx, slack)
-	if err != nil {
-		return nil, errors.Wrap(err, errTrackPCUsage)
-	}
-
-	config, err := common.GetConfig(ctx, c.kube, slack)
-	if err != nil || config == nil {
-		return nil, errors.Wrap(err, errGetPC)
-	}
-
-	return &external{kubeClient: c.kube, client: c.newServiceFn(*config)}, nil
 }
 
 // external implements the ExternalClient interface for SlackIntegration
 // resources.
 type external struct {
+	generic.NopDisconnecter
+
 	kubeClient client.Client
 	client     integration.SlackIntegrationsClient
 }
@@ -315,11 +259,6 @@ func (c *external) Delete(ctx context.Context, slack *v1alpha1.SlackIntegration)
 	}
 
 	return managed.ExternalDelete{}, nil
-}
-
-// Disconnect is a no-op because the SonarQube client is stateless.
-func (c *external) Disconnect(_ context.Context) error {
-	return nil
 }
 
 // listConfigurations lists the Slack configurations of SonarQube.
