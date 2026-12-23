@@ -38,27 +38,15 @@ var _ instance.SCIMManagementClient = &MockSCIMManagementClient{}
 
 // Status implements SCIMManagementClient.Status.
 func (m *MockSCIMManagementClient) Status(_ context.Context) (*sonar.ScimManagementStatus, *http.Response, error) {
-	if m.StatusFn != nil {
-		return m.StatusFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.StatusFn)
 }
 
 // Enable implements SCIMManagementClient.Enable.
 func (m *MockSCIMManagementClient) Enable(_ context.Context) (*http.Response, error) {
-	if m.EnableFn != nil {
-		return m.EnableFn()
-	}
-
-	return nil, errNotImplemented
+	return respond0(m.EnableFn)
 }
 
 // Disable implements SCIMManagementClient.Disable.
 func (m *MockSCIMManagementClient) Disable(_ context.Context) (*http.Response, error) {
-	if m.DisableFn != nil {
-		return m.DisableFn()
-	}
-
-	return nil, errNotImplemented
+	return respond0(m.DisableFn)
 }

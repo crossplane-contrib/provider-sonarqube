@@ -39,36 +39,20 @@ var _ instance.NewCodePeriodsClient = &MockNewCodePeriodsClient{}
 
 // List implements NewCodePeriodsClient.List.
 func (m *MockNewCodePeriodsClient) List(_ context.Context, opt *sonar.NewCodePeriodsListOptions) (*sonar.NewCodePeriodsList, *http.Response, error) {
-	if m.ListFn != nil {
-		return m.ListFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ListFn, opt)
 }
 
 // Set implements NewCodePeriodsClient.Set.
 func (m *MockNewCodePeriodsClient) Set(_ context.Context, opt *sonar.NewCodePeriodsSetOptions) (*http.Response, error) {
-	if m.SetFn != nil {
-		return m.SetFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetFn, opt)
 }
 
 // Show implements NewCodePeriodsClient.Show.
 func (m *MockNewCodePeriodsClient) Show(_ context.Context, opt *sonar.NewCodePeriodsShowOptions) (*sonar.NewCodePeriodsShow, *http.Response, error) {
-	if m.ShowFn != nil {
-		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ShowFn, opt)
 }
 
 // Unset implements NewCodePeriodsClient.Unset.
 func (m *MockNewCodePeriodsClient) Unset(_ context.Context, opt *sonar.NewCodePeriodsUnsetOptions) (*http.Response, error) {
-	if m.UnsetFn != nil {
-		return m.UnsetFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UnsetFn, opt)
 }

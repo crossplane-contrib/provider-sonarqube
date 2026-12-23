@@ -39,27 +39,15 @@ var _ instance.ProjectLinksClient = &MockProjectLinksClient{}
 
 // Create implements ProjectLinksClient.Create.
 func (m *MockProjectLinksClient) Create(_ context.Context, opt *sonar.ProjectLinksCreateOptions) (*sonar.ProjectLinksCreate, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // Delete implements ProjectLinksClient.Delete.
 func (m *MockProjectLinksClient) Delete(_ context.Context, opt *sonar.ProjectLinksDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // Search implements ProjectLinksClient.Search.
 func (m *MockProjectLinksClient) Search(_ context.Context, opt *sonar.ProjectLinksSearchOptions) (*sonar.ProjectLinksSearch, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchFn, opt)
 }

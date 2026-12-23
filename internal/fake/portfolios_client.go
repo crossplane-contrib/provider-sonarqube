@@ -55,181 +55,101 @@ var _ instance.PortfoliosClient = &MockPortfoliosClient{}
 
 // AddApplication implements PortfoliosClient.AddApplication.
 func (m *MockPortfoliosClient) AddApplication(_ context.Context, opt *sonar.ViewsAddApplicationOptions) (*http.Response, error) {
-	if m.AddApplicationFn != nil {
-		return m.AddApplicationFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddApplicationFn, opt)
 }
 
 // AddApplicationBranch implements PortfoliosClient.AddApplicationBranch.
 func (m *MockPortfoliosClient) AddApplicationBranch(_ context.Context, opt *sonar.ViewsAddApplicationBranchOptions) (*http.Response, error) {
-	if m.AddApplicationBranchFn != nil {
-		return m.AddApplicationBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddApplicationBranchFn, opt)
 }
 
 // AddPortfolio implements PortfoliosClient.AddPortfolio.
 func (m *MockPortfoliosClient) AddPortfolio(_ context.Context, opt *sonar.ViewsAddPortfolioOptions) (*http.Response, error) {
-	if m.AddPortfolioFn != nil {
-		return m.AddPortfolioFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddPortfolioFn, opt)
 }
 
 // AddProject implements PortfoliosClient.AddProject.
 func (m *MockPortfoliosClient) AddProject(_ context.Context, opt *sonar.ViewsAddProjectOptions) (*http.Response, error) {
-	if m.AddProjectFn != nil {
-		return m.AddProjectFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddProjectFn, opt)
 }
 
 // AddProjectBranch implements PortfoliosClient.AddProjectBranch.
 func (m *MockPortfoliosClient) AddProjectBranch(_ context.Context, opt *sonar.ViewsAddProjectBranchOptions) (*http.Response, error) {
-	if m.AddProjectBranchFn != nil {
-		return m.AddProjectBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddProjectBranchFn, opt)
 }
 
 // Create implements PortfoliosClient.Create.
 func (m *MockPortfoliosClient) Create(_ context.Context, opt *sonar.ViewsCreateOptions) (*http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateFn, opt)
 }
 
 // Delete implements PortfoliosClient.Delete.
 func (m *MockPortfoliosClient) Delete(_ context.Context, opt *sonar.ViewsDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // Move implements PortfoliosClient.Move.
 func (m *MockPortfoliosClient) Move(_ context.Context, opt *sonar.ViewsMoveOptions) (*http.Response, error) {
-	if m.MoveFn != nil {
-		return m.MoveFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.MoveFn, opt)
 }
 
 // RemoveApplication implements PortfoliosClient.RemoveApplication.
 func (m *MockPortfoliosClient) RemoveApplication(_ context.Context, opt *sonar.ViewsRemoveApplicationOptions) (*http.Response, error) {
-	if m.RemoveApplicationFn != nil {
-		return m.RemoveApplicationFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveApplicationFn, opt)
 }
 
 // RemoveApplicationBranch implements PortfoliosClient.RemoveApplicationBranch.
 func (m *MockPortfoliosClient) RemoveApplicationBranch(_ context.Context, opt *sonar.ViewsRemoveApplicationBranchOptions) (*http.Response, error) {
-	if m.RemoveApplicationBranchFn != nil {
-		return m.RemoveApplicationBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveApplicationBranchFn, opt)
 }
 
 // RemovePortfolio implements PortfoliosClient.RemovePortfolio.
 func (m *MockPortfoliosClient) RemovePortfolio(_ context.Context, opt *sonar.ViewsRemovePortfolioOptions) (*http.Response, error) {
-	if m.RemovePortfolioFn != nil {
-		return m.RemovePortfolioFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemovePortfolioFn, opt)
 }
 
 // RemoveProject implements PortfoliosClient.RemoveProject.
 func (m *MockPortfoliosClient) RemoveProject(_ context.Context, opt *sonar.ViewsRemoveProjectOptions) (*http.Response, error) {
-	if m.RemoveProjectFn != nil {
-		return m.RemoveProjectFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveProjectFn, opt)
 }
 
 // RemoveProjectBranch implements PortfoliosClient.RemoveProjectBranch.
 func (m *MockPortfoliosClient) RemoveProjectBranch(_ context.Context, opt *sonar.ViewsRemoveProjectBranchOptions) (*http.Response, error) {
-	if m.RemoveProjectBranchFn != nil {
-		return m.RemoveProjectBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveProjectBranchFn, opt)
 }
 
 // SetManualMode implements PortfoliosClient.SetManualMode.
 func (m *MockPortfoliosClient) SetManualMode(_ context.Context, opt *sonar.ViewsSetManualModeOptions) (*http.Response, error) {
-	if m.SetManualModeFn != nil {
-		return m.SetManualModeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetManualModeFn, opt)
 }
 
 // SetNoneMode implements PortfoliosClient.SetNoneMode.
 func (m *MockPortfoliosClient) SetNoneMode(_ context.Context, opt *sonar.ViewsSetNoneModeOptions) (*http.Response, error) {
-	if m.SetNoneModeFn != nil {
-		return m.SetNoneModeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetNoneModeFn, opt)
 }
 
 // SetRegexpMode implements PortfoliosClient.SetRegexpMode.
 func (m *MockPortfoliosClient) SetRegexpMode(_ context.Context, opt *sonar.ViewsSetRegexpModeOptions) (*http.Response, error) {
-	if m.SetRegexpModeFn != nil {
-		return m.SetRegexpModeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetRegexpModeFn, opt)
 }
 
 // SetRemainingProjectsMode implements
 // PortfoliosClient.SetRemainingProjectsMode.
 func (m *MockPortfoliosClient) SetRemainingProjectsMode(_ context.Context, opt *sonar.ViewsSetRemainingProjectsModeOptions) (*http.Response, error) {
-	if m.SetRemainingProjectsModeFn != nil {
-		return m.SetRemainingProjectsModeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetRemainingProjectsModeFn, opt)
 }
 
 // SetTagsMode implements PortfoliosClient.SetTagsMode.
 func (m *MockPortfoliosClient) SetTagsMode(_ context.Context, opt *sonar.ViewsSetTagsModeOptions) (*http.Response, error) {
-	if m.SetTagsModeFn != nil {
-		return m.SetTagsModeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetTagsModeFn, opt)
 }
 
 // Show implements PortfoliosClient.Show.
 func (m *MockPortfoliosClient) Show(_ context.Context, opt *sonar.ViewsShowOptions) (*sonar.ViewDetails, *http.Response, error) {
-	if m.ShowFn != nil {
-		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ShowFn, opt)
 }
 
 // Update implements PortfoliosClient.Update.
 func (m *MockPortfoliosClient) Update(_ context.Context, opt *sonar.ViewsUpdateOptions) (*http.Response, error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateFn, opt)
 }

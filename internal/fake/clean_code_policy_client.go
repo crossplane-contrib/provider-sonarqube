@@ -38,18 +38,10 @@ var _ instance.CleanCodePolicyModeClient = &MockCleanCodePolicyModeClient{}
 
 // GetMode implements CleanCodePolicyModeClient.GetMode.
 func (m *MockCleanCodePolicyModeClient) GetMode(_ context.Context) (*sonar.CleanCodePolicyMode, *http.Response, error) {
-	if m.GetModeFn != nil {
-		return m.GetModeFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.GetModeFn)
 }
 
 // UpdateMode implements CleanCodePolicyModeClient.UpdateMode.
 func (m *MockCleanCodePolicyModeClient) UpdateMode(_ context.Context, opt *sonar.CleanCodePolicyUpdateModeOptions) (*sonar.CleanCodePolicyMode, *http.Response, error) {
-	if m.UpdateModeFn != nil {
-		return m.UpdateModeFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.UpdateModeFn, opt)
 }

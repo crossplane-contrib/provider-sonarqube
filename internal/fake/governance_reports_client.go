@@ -39,27 +39,15 @@ var _ instance.GovernanceReportsClient = &MockGovernanceReportsClient{}
 
 // Status implements GovernanceReportsClient.Status.
 func (m *MockGovernanceReportsClient) Status(_ context.Context, opt *sonar.GovernanceReportsStatusOptions) (*sonar.GovernanceReportsStatus, *http.Response, error) {
-	if m.StatusFn != nil {
-		return m.StatusFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.StatusFn, opt)
 }
 
 // UpdateFrequency implements GovernanceReportsClient.UpdateFrequency.
 func (m *MockGovernanceReportsClient) UpdateFrequency(_ context.Context, opt *sonar.GovernanceReportsUpdateFrequencyOptions) (*http.Response, error) {
-	if m.UpdateFrequencyFn != nil {
-		return m.UpdateFrequencyFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateFrequencyFn, opt)
 }
 
 // UpdateRecipients implements GovernanceReportsClient.UpdateRecipients.
 func (m *MockGovernanceReportsClient) UpdateRecipients(_ context.Context, opt *sonar.GovernanceReportsUpdateRecipientsOptions) (*http.Response, error) {
-	if m.UpdateRecipientsFn != nil {
-		return m.UpdateRecipientsFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateRecipientsFn, opt)
 }

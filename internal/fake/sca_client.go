@@ -38,18 +38,10 @@ var _ instance.SCAEnablementClient = &MockSCAEnablementClient{}
 
 // GetEnablement implements SCAEnablementClient.GetEnablement.
 func (m *MockSCAEnablementClient) GetEnablement(_ context.Context) (*sonar.ScaFeatureEnablement, *http.Response, error) {
-	if m.GetEnablementFn != nil {
-		return m.GetEnablementFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.GetEnablementFn)
 }
 
 // SetEnablement implements SCAEnablementClient.SetEnablement.
 func (m *MockSCAEnablementClient) SetEnablement(_ context.Context, opt *sonar.ScaSetEnablementOptions) (*sonar.ScaFeatureEnablement, *http.Response, error) {
-	if m.SetEnablementFn != nil {
-		return m.SetEnablementFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SetEnablementFn, opt)
 }

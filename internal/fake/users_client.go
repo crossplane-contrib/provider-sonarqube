@@ -38,36 +38,20 @@ var _ iam.UsersClient = &MockUsersClient{}
 
 // Create implements UsersClient.Create.
 func (m *MockUsersClient) Create(_ context.Context, opt *sonar.UsersCreateOptionsV2) (*sonar.UserV2, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // Deactivate implements UsersClient.Deactivate.
 func (m *MockUsersClient) Deactivate(_ context.Context, opt *sonar.UsersDeactivateOptionsV2) (*http.Response, error) {
-	if m.DeactivateFn != nil {
-		return m.DeactivateFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeactivateFn, opt)
 }
 
 // Get implements UsersClient.Get.
 func (m *MockUsersClient) Get(_ context.Context, userID string) (*sonar.UserV2, *http.Response, error) {
-	if m.GetFn != nil {
-		return m.GetFn(userID)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetFn, userID)
 }
 
 // Update implements UsersClient.Update.
 func (m *MockUsersClient) Update(_ context.Context, userID string, opt *sonar.UsersUpdateOptionsV2) (*sonar.UserV2, *http.Response, error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(userID, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateFn, userID, opt)
 }

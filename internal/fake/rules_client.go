@@ -39,45 +39,25 @@ var _ instance.RulesClient = &MockRulesClient{}
 
 // Create implements RulesClient.Create.
 func (m *MockRulesClient) Create(_ context.Context, opt *sonar.RulesCreateOptions) (v *sonar.RulesCreate, resp *http.Response, err error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // Delete implements RulesClient.Delete.
 func (m *MockRulesClient) Delete(_ context.Context, opt *sonar.RulesDeleteOptions) (resp *http.Response, err error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // Search implements RulesClient.Search.
 func (m *MockRulesClient) Search(_ context.Context, opt *sonar.RulesSearchOptions) (v *sonar.RulesSearch, resp *http.Response, err error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchFn, opt)
 }
 
 // Show implements RulesClient.Show.
 func (m *MockRulesClient) Show(_ context.Context, opt *sonar.RulesShowOptions) (v *sonar.RulesShow, resp *http.Response, err error) {
-	if m.ShowFn != nil {
-		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ShowFn, opt)
 }
 
 // Update implements RulesClient.Update.
 func (m *MockRulesClient) Update(_ context.Context, opt *sonar.RulesUpdateOptions) (v *sonar.RulesUpdate, resp *http.Response, err error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.UpdateFn, opt)
 }

@@ -40,39 +40,23 @@ var _ integration.GitHubConfigurationsClient = &MockGitHubConfigurationsClient{}
 // SearchGithubConfigurations implements
 // GitHubConfigurationsClient.SearchGithubConfigurations.
 func (m *MockGitHubConfigurationsClient) SearchGithubConfigurations(_ context.Context) (*sonar.DopTranslationGithubConfigurationsSearch, *http.Response, error) {
-	if m.SearchGithubConfigurationsFn != nil {
-		return m.SearchGithubConfigurationsFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.SearchGithubConfigurationsFn)
 }
 
 // CreateGithubConfiguration implements
 // GitHubConfigurationsClient.CreateGithubConfiguration.
 func (m *MockGitHubConfigurationsClient) CreateGithubConfiguration(_ context.Context, opt *sonar.DopTranslationGithubConfigurationCreateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
-	if m.CreateGithubConfigurationFn != nil {
-		return m.CreateGithubConfigurationFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateGithubConfigurationFn, opt)
 }
 
 // UpdateGithubConfiguration implements
 // GitHubConfigurationsClient.UpdateGithubConfiguration.
 func (m *MockGitHubConfigurationsClient) UpdateGithubConfiguration(_ context.Context, id string, opt *sonar.DopTranslationGithubConfigurationUpdateOptions) (*sonar.DopTranslationGithubConfiguration, *http.Response, error) {
-	if m.UpdateGithubConfigurationFn != nil {
-		return m.UpdateGithubConfigurationFn(id, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateGithubConfigurationFn, id, opt)
 }
 
 // DeleteGithubConfiguration implements
 // GitHubConfigurationsClient.DeleteGithubConfiguration.
 func (m *MockGitHubConfigurationsClient) DeleteGithubConfiguration(_ context.Context, id string) (*http.Response, error) {
-	if m.DeleteGithubConfigurationFn != nil {
-		return m.DeleteGithubConfigurationFn(id)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteGithubConfigurationFn, id)
 }

@@ -42,49 +42,29 @@ var _ instance.EmailConfigurationsClient = &MockEmailConfigurationsClient{}
 // SearchEmailConfigurations implements
 // EmailConfigurationsClient.SearchEmailConfigurations.
 func (m *MockEmailConfigurationsClient) SearchEmailConfigurations(_ context.Context) (*sonar.SystemEmailConfigurationsSearch, *http.Response, error) {
-	if m.SearchEmailConfigurationsFn != nil {
-		return m.SearchEmailConfigurationsFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.SearchEmailConfigurationsFn)
 }
 
 // CreateEmailConfiguration implements
 // EmailConfigurationsClient.CreateEmailConfiguration.
 func (m *MockEmailConfigurationsClient) CreateEmailConfiguration(_ context.Context, opt *sonar.SystemEmailConfigurationCreateOptions) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-	if m.CreateEmailConfigurationFn != nil {
-		return m.CreateEmailConfigurationFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateEmailConfigurationFn, opt)
 }
 
 // GetEmailConfiguration implements
 // EmailConfigurationsClient.GetEmailConfiguration.
 func (m *MockEmailConfigurationsClient) GetEmailConfiguration(_ context.Context, id string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-	if m.GetEmailConfigurationFn != nil {
-		return m.GetEmailConfigurationFn(id)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetEmailConfigurationFn, id)
 }
 
 // UpdateEmailConfiguration implements
 // EmailConfigurationsClient.UpdateEmailConfiguration.
 func (m *MockEmailConfigurationsClient) UpdateEmailConfiguration(_ context.Context, id string, opt *sonar.SystemEmailConfigurationUpdateOptions) (*sonar.SystemEmailConfiguration, *http.Response, error) {
-	if m.UpdateEmailConfigurationFn != nil {
-		return m.UpdateEmailConfigurationFn(id, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateEmailConfigurationFn, id, opt)
 }
 
 // DeleteEmailConfiguration implements
 // EmailConfigurationsClient.DeleteEmailConfiguration.
 func (m *MockEmailConfigurationsClient) DeleteEmailConfiguration(_ context.Context, id string) (*http.Response, error) {
-	if m.DeleteEmailConfigurationFn != nil {
-		return m.DeleteEmailConfigurationFn(id)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteEmailConfigurationFn, id)
 }

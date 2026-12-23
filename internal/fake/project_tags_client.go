@@ -36,9 +36,5 @@ var _ instance.ProjectTagsClient = &MockProjectTagsClient{}
 
 // Set implements ProjectTagsClient.Set.
 func (m *MockProjectTagsClient) Set(_ context.Context, opt *sonar.ProjectTagsSetOptions) (*http.Response, error) {
-	if m.SetFn != nil {
-		return m.SetFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetFn, opt)
 }

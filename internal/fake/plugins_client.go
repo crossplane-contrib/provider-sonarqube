@@ -48,63 +48,35 @@ var _ instance.PluginsClient = &MockPluginsClient{}
 
 // Install implements PluginsClient.Install.
 func (m *MockPluginsClient) Install(_ context.Context, opt *sonar.PluginsInstallOptions) (resp *http.Response, err error) {
-	if m.InstallFn != nil {
-		return m.InstallFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.InstallFn, opt)
 }
 
 // Installed implements PluginsClient.Installed.
 func (m *MockPluginsClient) Installed(_ context.Context, opt *sonar.PluginsInstalledOptions) (v *sonar.PluginsInstalled, resp *http.Response, err error) {
-	if m.InstalledFn != nil {
-		return m.InstalledFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.InstalledFn, opt)
 }
 
 // Pending implements PluginsClient.Pending.
 func (m *MockPluginsClient) Pending(_ context.Context) (v *sonar.PluginsPending, resp *http.Response, err error) {
-	if m.PendingFn != nil {
-		return m.PendingFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.PendingFn)
 }
 
 // Uninstall implements PluginsClient.Uninstall.
 func (m *MockPluginsClient) Uninstall(_ context.Context, opt *sonar.PluginsUninstallOptions) (resp *http.Response, err error) {
-	if m.UninstallFn != nil {
-		return m.UninstallFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UninstallFn, opt)
 }
 
 // CancelAll implements PluginsClient.CancelAll.
 func (m *MockPluginsClient) CancelAll(_ context.Context) (resp *http.Response, err error) {
-	if m.CancelAllFn != nil {
-		return m.CancelAllFn()
-	}
-
-	return nil, errNotImplemented
+	return respond0(m.CancelAllFn)
 }
 
 // Update implements PluginsClient.Update.
 func (m *MockPluginsClient) Update(_ context.Context, opt *sonar.PluginsUpdateOptions) (resp *http.Response, err error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateFn, opt)
 }
 
 // Updates implements PluginsClient.Updates.
 func (m *MockPluginsClient) Updates(_ context.Context) (v *sonar.PluginsUpdates, resp *http.Response, err error) {
-	if m.UpdatesFn != nil {
-		return m.UpdatesFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.UpdatesFn)
 }

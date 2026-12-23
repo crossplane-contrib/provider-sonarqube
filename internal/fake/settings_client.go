@@ -18,16 +18,12 @@ package fake
 
 import (
 	"context"
-	"errors"
 	"net/http"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
 )
-
-// errSettingsNotImplemented indicates settings operation is not implemented.
-var errSettingsNotImplemented = errors.New("settings operation not implemented")
 
 // MockSettingsClient is a mock implementation of the SettingsClient interface.
 type MockSettingsClient struct {
@@ -41,27 +37,15 @@ var _ instance.SettingsClient = &MockSettingsClient{}
 
 // Set implements SettingsClient.Set.
 func (m *MockSettingsClient) Set(_ context.Context, opt *sonar.SettingsSetOptions) (*http.Response, error) {
-	if m.SetFn != nil {
-		return m.SetFn(opt)
-	}
-
-	return nil, errSettingsNotImplemented
+	return respond(m.SetFn, opt)
 }
 
 // Values implements SettingsClient.Values.
 func (m *MockSettingsClient) Values(_ context.Context, opt *sonar.SettingsValuesOptions) (*sonar.SettingsValues, *http.Response, error) {
-	if m.ValuesFn != nil {
-		return m.ValuesFn(opt)
-	}
-
-	return nil, nil, errSettingsNotImplemented
+	return result(m.ValuesFn, opt)
 }
 
 // Reset implements SettingsClient.Reset.
 func (m *MockSettingsClient) Reset(_ context.Context, opt *sonar.SettingsResetOptions) (*http.Response, error) {
-	if m.ResetFn != nil {
-		return m.ResetFn(opt)
-	}
-
-	return nil, errSettingsNotImplemented
+	return respond(m.ResetFn, opt)
 }

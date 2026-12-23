@@ -40,45 +40,25 @@ var _ instance.DashboardsClient = &MockDashboardsClient{}
 
 // Create implements DashboardsClient.Create.
 func (m *MockDashboardsClient) Create(_ context.Context, opt *sonar.DashboardsCreateOptions) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // Delete implements DashboardsClient.Delete.
 func (m *MockDashboardsClient) Delete(_ context.Context, dashboardID string) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(dashboardID)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, dashboardID)
 }
 
 // Get implements DashboardsClient.Get.
 func (m *MockDashboardsClient) Get(_ context.Context, dashboardID string) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-	if m.GetFn != nil {
-		return m.GetFn(dashboardID)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetFn, dashboardID)
 }
 
 // List implements DashboardsClient.List.
 func (m *MockDashboardsClient) List(_ context.Context, opt *sonar.DashboardsListOptions) (*sonar.DashboardsDashboardsResponse, *http.Response, error) {
-	if m.ListFn != nil {
-		return m.ListFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ListFn, opt)
 }
 
 // Update implements DashboardsClient.Update.
 func (m *MockDashboardsClient) Update(_ context.Context, dashboardID string, opt *sonar.DashboardsUpdateOptions) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(dashboardID, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateFn, dashboardID, opt)
 }

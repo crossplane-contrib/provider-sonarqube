@@ -39,27 +39,15 @@ var _ iam.UserTokensClient = &MockUserTokensClient{}
 
 // Generate implements UserTokensClient.Generate.
 func (m *MockUserTokensClient) Generate(_ context.Context, opt *sonar.UserTokensGenerateOptions) (*sonar.UserTokensGenerate, *http.Response, error) {
-	if m.GenerateFn != nil {
-		return m.GenerateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GenerateFn, opt)
 }
 
 // Revoke implements UserTokensClient.Revoke.
 func (m *MockUserTokensClient) Revoke(_ context.Context, opt *sonar.UserTokensRevokeOptions) (*http.Response, error) {
-	if m.RevokeFn != nil {
-		return m.RevokeFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RevokeFn, opt)
 }
 
 // Search implements UserTokensClient.Search.
 func (m *MockUserTokensClient) Search(_ context.Context, opt *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
-	if m.SearchFn != nil {
-		return m.SearchFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.SearchFn, opt)
 }

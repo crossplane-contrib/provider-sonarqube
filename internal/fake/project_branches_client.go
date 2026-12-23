@@ -39,28 +39,16 @@ var _ instance.ProjectBranchesClient = &MockProjectBranchesClient{}
 
 // List implements ProjectBranchesClient.List.
 func (m *MockProjectBranchesClient) List(_ context.Context, opt *sonar.ProjectBranchesListOptions) (*sonar.ProjectBranchesList, *http.Response, error) {
-	if m.ListFn != nil {
-		return m.ListFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ListFn, opt)
 }
 
 // SetAutomaticDeletionProtection implements
 // ProjectBranchesClient.SetAutomaticDeletionProtection.
 func (m *MockProjectBranchesClient) SetAutomaticDeletionProtection(_ context.Context, opt *sonar.ProjectBranchesSetAutomaticDeletionProtectionOptions) (*http.Response, error) {
-	if m.SetAutomaticDeletionProtectionFn != nil {
-		return m.SetAutomaticDeletionProtectionFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetAutomaticDeletionProtectionFn, opt)
 }
 
 // SetMain implements ProjectBranchesClient.SetMain.
 func (m *MockProjectBranchesClient) SetMain(_ context.Context, opt *sonar.ProjectBranchesSetMainOptions) (*http.Response, error) {
-	if m.SetMainFn != nil {
-		return m.SetMainFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetMainFn, opt)
 }

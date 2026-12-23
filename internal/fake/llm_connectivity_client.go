@@ -43,64 +43,36 @@ var _ integration.LLMConnectivityClient = &MockLLMConnectivityClient{}
 // GetProviderDefinitions implements
 // LLMConnectivityClient.GetProviderDefinitions.
 func (m *MockLLMConnectivityClient) GetProviderDefinitions(_ context.Context) (*sonar.LlmConnectivityLlmProviderDefinitionsResponse, *http.Response, error) {
-	if m.GetProviderDefinitionsFn != nil {
-		return m.GetProviderDefinitionsFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.GetProviderDefinitionsFn)
 }
 
 // ListProviders implements LLMConnectivityClient.ListProviders.
 func (m *MockLLMConnectivityClient) ListProviders(_ context.Context) (*sonar.LlmConnectivityLlmProvidersResponse, *http.Response, error) {
-	if m.ListProvidersFn != nil {
-		return m.ListProvidersFn()
-	}
-
-	return nil, nil, errNotImplemented
+	return result0(m.ListProvidersFn)
 }
 
 // GetProviderMappings implements LLMConnectivityClient.GetProviderMappings.
 func (m *MockLLMConnectivityClient) GetProviderMappings(_ context.Context, opt *sonar.LlmConnectivityGetProviderMappingsOptions) (*sonar.LlmConnectivityProviderMappingsResponse, *http.Response, error) {
-	if m.GetProviderMappingsFn != nil {
-		return m.GetProviderMappingsFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.GetProviderMappingsFn, opt)
 }
 
 // CreateProvider implements LLMConnectivityClient.CreateProvider.
 func (m *MockLLMConnectivityClient) CreateProvider(_ context.Context, opt *sonar.LlmConnectivityCreateProviderOptions) (*sonar.LlmConnectivityLlmProviderResponse, *http.Response, error) {
-	if m.CreateProviderFn != nil {
-		return m.CreateProviderFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateProviderFn, opt)
 }
 
 // UpdateProvider implements LLMConnectivityClient.UpdateProvider.
 func (m *MockLLMConnectivityClient) UpdateProvider(_ context.Context, providerID string, opt *sonar.LlmConnectivityUpdateProviderOptions) (*sonar.LlmConnectivityLlmProviderResponse, *http.Response, error) {
-	if m.UpdateProviderFn != nil {
-		return m.UpdateProviderFn(providerID, opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result2(m.UpdateProviderFn, providerID, opt)
 }
 
 // DeleteProvider implements LLMConnectivityClient.DeleteProvider.
 func (m *MockLLMConnectivityClient) DeleteProvider(_ context.Context, providerID string) (*http.Response, error) {
-	if m.DeleteProviderFn != nil {
-		return m.DeleteProviderFn(providerID)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteProviderFn, providerID)
 }
 
 // UpsertProviderMapping implements
 // LLMConnectivityClient.UpsertProviderMapping.
 func (m *MockLLMConnectivityClient) UpsertProviderMapping(_ context.Context, opt *sonar.LlmConnectivityUpsertProviderMappingOptions) (*sonar.LlmConnectivityProviderMappingResponse, *http.Response, error) {
-	if m.UpsertProviderMappingFn != nil {
-		return m.UpsertProviderMappingFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.UpsertProviderMappingFn, opt)
 }

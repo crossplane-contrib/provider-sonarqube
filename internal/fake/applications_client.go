@@ -45,90 +45,50 @@ var _ instance.ApplicationsClient = &MockApplicationsClient{}
 
 // AddProject implements ApplicationsClient.AddProject.
 func (m *MockApplicationsClient) AddProject(_ context.Context, opt *sonar.ApplicationsAddProjectOptions) (*http.Response, error) {
-	if m.AddProjectFn != nil {
-		return m.AddProjectFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.AddProjectFn, opt)
 }
 
 // Create implements ApplicationsClient.Create.
 func (m *MockApplicationsClient) Create(_ context.Context, opt *sonar.ApplicationsCreateOptions) (*sonar.ApplicationsCreate, *http.Response, error) {
-	if m.CreateFn != nil {
-		return m.CreateFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.CreateFn, opt)
 }
 
 // CreateBranch implements ApplicationsClient.CreateBranch.
 func (m *MockApplicationsClient) CreateBranch(_ context.Context, opt *sonar.ApplicationsCreateBranchOptions) (*http.Response, error) {
-	if m.CreateBranchFn != nil {
-		return m.CreateBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.CreateBranchFn, opt)
 }
 
 // Delete implements ApplicationsClient.Delete.
 func (m *MockApplicationsClient) Delete(_ context.Context, opt *sonar.ApplicationsDeleteOptions) (*http.Response, error) {
-	if m.DeleteFn != nil {
-		return m.DeleteFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteFn, opt)
 }
 
 // DeleteBranch implements ApplicationsClient.DeleteBranch.
 func (m *MockApplicationsClient) DeleteBranch(_ context.Context, opt *sonar.ApplicationsDeleteBranchOptions) (*http.Response, error) {
-	if m.DeleteBranchFn != nil {
-		return m.DeleteBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.DeleteBranchFn, opt)
 }
 
 // RemoveProject implements ApplicationsClient.RemoveProject.
 func (m *MockApplicationsClient) RemoveProject(_ context.Context, opt *sonar.ApplicationsRemoveProjectOptions) (*http.Response, error) {
-	if m.RemoveProjectFn != nil {
-		return m.RemoveProjectFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.RemoveProjectFn, opt)
 }
 
 // SetTags implements ApplicationsClient.SetTags.
 func (m *MockApplicationsClient) SetTags(_ context.Context, opt *sonar.ApplicationsSetTagsOptions) (*http.Response, error) {
-	if m.SetTagsFn != nil {
-		return m.SetTagsFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.SetTagsFn, opt)
 }
 
 // Show implements ApplicationsClient.Show.
 func (m *MockApplicationsClient) Show(_ context.Context, opt *sonar.ApplicationsShowOptions) (*sonar.ApplicationsShow, *http.Response, error) {
-	if m.ShowFn != nil {
-		return m.ShowFn(opt)
-	}
-
-	return nil, nil, errNotImplemented
+	return result(m.ShowFn, opt)
 }
 
 // Update implements ApplicationsClient.Update.
 func (m *MockApplicationsClient) Update(_ context.Context, opt *sonar.ApplicationsUpdateOptions) (*http.Response, error) {
-	if m.UpdateFn != nil {
-		return m.UpdateFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateFn, opt)
 }
 
 // UpdateBranch implements ApplicationsClient.UpdateBranch.
 func (m *MockApplicationsClient) UpdateBranch(_ context.Context, opt *sonar.ApplicationsUpdateBranchOptions) (*http.Response, error) {
-	if m.UpdateBranchFn != nil {
-		return m.UpdateBranchFn(opt)
-	}
-
-	return nil, errNotImplemented
+	return respond(m.UpdateBranchFn, opt)
 }
