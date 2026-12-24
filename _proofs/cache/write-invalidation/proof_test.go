@@ -67,11 +67,15 @@ var passThrough = map[string]map[string]string{
 	"cachedQualityProfilesClient": {
 		"Inheritance": "read",
 		"Search":      "read", "Show": "read",
-		"ActivateRule":   "write: rules are in no dataset",
-		"DeactivateRule": "write: rules are in no dataset",
+		"ActivateRule":   "write: changes the version of the cached rules, see A2",
+		"DeactivateRule": "write: changes the version of the cached rules, see A2",
 		"AddProject":     "write: profile assignment is in no dataset",
-		"ChangeParent":   "write: inheritance is in no dataset", "SetDefault": "write: in no dataset",
+		"ChangeParent":   "write: changes the version of the cached rules, see A2", "SetDefault": "write: in no dataset",
 		"Create": "write: new profile, see A1",
+	},
+	"cachedRulesClient": {
+		"Search": "read, cached by the dataset accessors", "Show": "read",
+		"Create": "write: a new rule is active in no profile",
 	},
 	"cachedApplicationsClient": {
 		"Show":       "read",

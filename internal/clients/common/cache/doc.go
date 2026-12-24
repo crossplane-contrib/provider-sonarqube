@@ -64,5 +64,6 @@ limitations under the License.
 //  4. The TTL must stay below crossplane-runtime's creation grace period
 //     (see Options.CreationGracePeriod), so that a resource created by
 //     this provider is always observed from fresh data once the grace
-//     period is over.
+//     period is over. FetchVersion entries may live longer, as they are only
+//     used while SonarQube reports the version they were cached with.
 package cache

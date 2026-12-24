@@ -160,6 +160,10 @@ cuts API calls when many resources are managed. Enable it with
 
 * **Staleness:** drift from outside Crossplane can be detected up to one TTL
   late. The provider's own changes invalidate entries immediately.
+  `QualityProfile` rules are cached for 10 minutes instead, but fetched again
+  as soon as the profile reports a change of its active rules. Only an edit of
+  a rule itself outside Crossplane, such as the name or parameters of a custom
+  rule, can be detected up to 10 minutes late.
 * **Scope:** entries are never shared between credentials. Errors are not cached.
 * **Memory:** `GOMEMLIMIT` is set to 90% of the container limit, unless you set
   it yourself. `AUTOMEMLIMIT` changes the ratio (`off` disables it).
@@ -175,6 +179,7 @@ Supported resources:
 | `QualityGateUsergroupAssociation`, `QualityProfileUsergroupAssociation` | `qualitygates/search_groups`, `qualitygates/search_users`, `qualityprofiles/search_groups`, `qualityprofiles/search_users` (selected principals, per gate or profile) | Supported |
 | `DevOpsPermissionMapping` | `dop-translation/github-permission-mappings`, `dop-translation/gitlab-permission-mappings` (one list per platform) | Supported |
 | `Webhook`, `UserToken` | `webhooks/list` (per project), `user_tokens/search` (per login) | Supported |
+| `QualityProfile` | `rules/search` (active rules, per profile) | Supported |
 | `LLMProvider` | `v2/llm-connectivity/llm-provider-definitions`, `v2/llm-connectivity/llm-providers`, `v2/llm-connectivity/llm-provider-mappings`, shared by every LLMProvider | Supported |
 
 When the cache is enabled, the provider exposes the following metrics:

@@ -36,6 +36,7 @@ import (
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
 	"github.com/crossplane/provider-sonarqube/internal/controller/generic"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
@@ -74,6 +75,7 @@ func newController() generic.Controller[*v1alpha1.QualityProfile] {
 			return &external{
 				qualityProfilesClient: instance.NewQualityProfilesClient(config),
 				rulesClient:           instance.NewRulesClient(config),
+				cache:                 cache.ForConfig(config),
 			}
 		},
 	}
@@ -87,6 +89,8 @@ type external struct {
 	qualityProfilesClient instance.QualityProfilesClient
 	// rulesClient is used to interact with SonarQube Rules API
 	rulesClient instance.RulesClient
+	// cache holds the rules of the Quality Profiles of the connection.
+	cache cache.Scoped
 }
 
 // Observe checks if the external resource exists and if it matches the
@@ -115,8 +119,8 @@ func (c *external) Observe(ctx context.Context, profile *v1alpha1.QualityProfile
 		return managed.ExternalObservation{}, errors.Wrap(err, errShowQualityProfile)
 	}
 
-	// Retrieve Quality Profile Rules (paginated)
-	rules, err := instance.FetchAllQualityProfileRules(ctx, c.rulesClient, externalName)
+	// Retrieve Quality Profile Rules (paginated, or cached while unchanged)
+	rules, err := instance.FetchQualityProfileRules(ctx, c.rulesClient, c.cache, &qualityProfile.Profile, resp)
 	if err != nil {
 		return managed.ExternalObservation{}, errors.Wrap(err, errShowQualityProfile)
 	}

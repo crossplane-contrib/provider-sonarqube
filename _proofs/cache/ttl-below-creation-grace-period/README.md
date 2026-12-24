@@ -47,6 +47,10 @@ period actually configured. With the fix:
   returns an error unless `0 < ttl < grace`. So every process with an enabled
   cache has `0 < ttl < grace`. ∎
 
+`FetchVersion` entries may outlive the grace period. They cannot hide a created
+object: the only ones, the rules of a Quality Profile, are read after
+SonarQube returned the profile itself, which is never cached.
+
 ## Check
 
 `proof_test.go` builds the provider binary and runs it with no reachable

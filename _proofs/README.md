@@ -58,7 +58,7 @@ source itself (`go/ast`). It reaches unexported functions through
 | cache | [scope-injectivity](cache/scope-injectivity/) | PROVED (fixed) | [#182](https://github.com/crossplane-contrib/provider-sonarqube/pull/182) |
 | cache | [store-generation](cache/store-generation/) | PROVED |  |
 | cache | [fetch-freshness](cache/fetch-freshness/) | PROVED |  |
-| cache | [write-invalidation](cache/write-invalidation/) | PROVED (assumption A1) |  |
+| cache | [write-invalidation](cache/write-invalidation/) | PROVED (assumptions A1 and A2) |  |
 | cache | [ttl-below-creation-grace-period](cache/ttl-below-creation-grace-period/) | PROVED (fixed) | [#183](https://github.com/crossplane-contrib/provider-sonarqube/pull/183) |
 | pagination | [walk-pages-termination](pagination/walk-pages-termination/) | PROVED (fixed) | [#184](https://github.com/crossplane-contrib/provider-sonarqube/pull/184) |
 | pagination | [fetch-all-pages-completeness](pagination/fetch-all-pages-completeness/) | PROVED |  |

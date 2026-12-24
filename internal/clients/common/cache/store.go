@@ -39,6 +39,8 @@ type Store interface {
 	// was invalidated since generation was returned by Get. It reports
 	// whether the value was stored.
 	Set(key Key, value any, generation uint64) bool
+	// SetFor is Set with a lifetime replacing the TTL of the store.
+	SetFor(key Key, value any, generation uint64, lifetime time.Duration) bool
 	// Invalidate drops every entry of the given scope under the given
 	// namespaces, whatever their Params.
 	Invalidate(scope string, namespaces ...string)
@@ -62,6 +64,11 @@ func (noopStore) Get(Key) (value any, generation uint64, found bool) {
 
 // Set never stores.
 func (noopStore) Set(Key, any, uint64) bool {
+	return false
+}
+
+// SetFor never stores.
+func (noopStore) SetFor(Key, any, uint64, time.Duration) bool {
 	return false
 }
 
@@ -122,6 +129,12 @@ func (s *ttlStore) Get(key Key) (value any, generation uint64, found bool) {
 // Set stores value under key unless its bucket was invalidated since
 // generation was observed.
 func (s *ttlStore) Set(key Key, value any, generation uint64) bool {
+	return s.SetFor(key, value, generation, s.ttl)
+}
+
+// SetFor stores value under key for lifetime, unless its bucket was
+// invalidated since generation was observed.
+func (s *ttlStore) SetFor(key Key, value any, generation uint64, lifetime time.Duration) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -129,7 +142,7 @@ func (s *ttlStore) Set(key Key, value any, generation uint64) bool {
 		return false
 	}
 
-	s.entries.Add(key, value, s.ttl)
+	s.entries.Add(key, value, lifetime)
 
 	return true
 }
