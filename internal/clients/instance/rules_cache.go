@@ -18,6 +18,7 @@ package instance
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -44,13 +45,18 @@ const (
 	qualityProfileRulesSettleTime = time.Minute
 )
 
+// errIncompleteRules reports that the number of fetched rules differs from the
+// number of active rules of the Quality Profile.
+var errIncompleteRules = errors.New("fetched rules do not match the active rule count of the quality profile")
+
 // FetchQualityProfileRules returns the rules active in the given Quality
 // Profile. They are cached in scoped until the profile reports another update
 // of its rules or another number of active rules.
 //
 // profile and resp must come from the same request, sent just before the
-// call. The rules are not cached when resp has no Date header. The result is
-// shared and must be treated as read-only.
+// call. The rules are not cached when resp has no Date header, or when their
+// number differs from the active rule count of profile. The result is shared
+// and must be treated as read-only.
 func FetchQualityProfileRules(ctx context.Context, rulesClient RulesClient, scoped cache.Scoped, profile *sonar.QualityprofilesShownProfile, resp *http.Response) (*sonar.RulesSearch, error) {
 	version := cache.EncodeParams(map[string]string{
 		"rulesUpdatedAt":            profile.RulesUpdatedAt,
@@ -63,10 +69,33 @@ func FetchQualityProfileRules(ctx context.Context, rulesClient RulesClient, scop
 		lifetime = qualityProfileRulesLifetime
 	}
 
-	return cache.FetchVersion(ctx, scoped.Store, scoped.Key(qualityProfileRulesCacheNamespace, profile.Key), version, lifetime,
+	var incomplete *sonar.RulesSearch
+
+	rules, err := cache.FetchVersion(ctx, scoped.Store, scoped.Key(qualityProfileRulesCacheNamespace, profile.Key), version, lifetime,
 		func(ctx context.Context) (*sonar.RulesSearch, error) {
-			return FetchAllQualityProfileRules(ctx, rulesClient, profile.Key)
+			rules, err := FetchAllQualityProfileRules(ctx, rulesClient, profile.Key)
+			if err != nil {
+				return nil, err
+			}
+
+			// Errors are never cached.
+			if int64(len(rules.Rules)) != profile.ActiveRuleCount {
+				incomplete = rules
+
+				return nil, errIncompleteRules
+			}
+
+			return rules, nil
 		})
+	if errors.Is(err, errIncompleteRules) {
+		return incomplete, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return rules, nil
 }
 
 // areQualityProfileRulesSettled reports whether the last rule update of

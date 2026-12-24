@@ -1016,7 +1016,7 @@ func TestObserveCachesRules(t *testing.T) {
 				resp := controllertest.Response(http.StatusOK)
 				resp.Header = http.Header{"Date": {"Thu, 01 Jan 2026 13:00:00 GMT"}}
 
-				return &sonar.QualityprofilesShow{Profile: sonar.QualityprofilesShownProfile{Key: key, RulesUpdatedAt: "2026-01-01T12:00:00+0000"}}, resp, nil
+				return &sonar.QualityprofilesShow{Profile: sonar.QualityprofilesShownProfile{Key: key, RulesUpdatedAt: "2026-01-01T12:00:00+0000", ActiveRuleCount: 1}}, resp, nil
 			},
 		},
 		rulesClient: &fake.MockRulesClient{

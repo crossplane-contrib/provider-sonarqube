@@ -145,6 +145,28 @@ func TestFetchQualityProfileRulesUnknownUpdate(t *testing.T) {
 	}
 }
 
+// TestFetchQualityProfileRulesIncomplete tests that rules are returned but not
+// cached when their number differs from the active rule count of the profile.
+func TestFetchQualityProfileRulesIncomplete(t *testing.T) {
+	t.Parallel()
+
+	client := &countingRulesClient{}
+	profile := shownProfile()
+	profile.ActiveRuleCount = 2
+	scoped := cachetest.NewScoped(t)
+
+	for range 2 {
+		rules, err := FetchQualityProfileRules(context.Background(), client, scoped, &profile, responseAt("Thu, 01 Jan 2026 12:01:00 GMT")) //nolint:bodyclose // no body
+		if err != nil || len(rules.Rules) != 1 {
+			t.Fatalf("FetchQualityProfileRules() = %v, %v, want 1 rule", rules, err)
+		}
+	}
+
+	if client.searches != 2 {
+		t.Errorf("Search() called %d times, want 2", client.searches)
+	}
+}
+
 // TestNewCachedRulesClient tests that the raw client is used when the cache
 // is disabled, and that rule writes invalidate the cached rules.
 func TestNewCachedRulesClient(t *testing.T) {
