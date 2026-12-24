@@ -139,6 +139,32 @@ of that interval, 54 to 66 seconds by default, and jitter never goes below
 - `crossplane.io/reconcile-requested-at` triggers a reconcile when its value
   changes. The handled value is reported in `status.lastHandledReconcileAt`.
 
+### Sizing the reconcile rate
+
+`--max-reconcile-rate` is shared by all resources, and every drift check uses
+it once. A resource is therefore checked every `--poll` interval or every
+`number of resources / --max-reconcile-rate` seconds, whichever is longer. The
+defaults (`10` and `1m`) keep up with 600 resources:
+
+| Resources | Checked every, with the defaults | Rate needed for `--poll=1m` | Interval needed for a rate of `10` |
+| --- | --- | --- | --- |
+| 300 | 1 minute | `5` | `30s` |
+| 600 | 1 minute | `10` | `1m` |
+| 1,500 | 2.5 minutes | `25` | `2m30s` |
+| 6,000 | 10 minutes | `100` | `10m` |
+
+Past this limit, new and changed resources also wait for their turn. Leave
+some margin for them:
+
+* **Raise `--poll` first** if slower drift detection is acceptable. It adds no
+  load. Changes to a resource are applied without waiting for its next poll.
+* **Raise `--max-reconcile-rate`** otherwise. It also raises the number of
+  concurrent reconciles per kind, the Kubernetes API client limit (5 requests
+  per second for each unit), and the load on SonarQube: a drift check sends
+  between one request and about eight, for a `Project`.
+* **Authenticate with a token.** SonarQube verifies the password on every basic
+  auth request, which took about 75 ms instead of 3 ms on a local instance.
+
 ## Cross-resource references
 
 References and selectors between managed resources (for example
@@ -167,6 +193,10 @@ cuts API calls when many resources are managed. Enable it with
 * **Scope:** entries are never shared between credentials. Errors are not cached.
 * **Memory:** `GOMEMLIMIT` is set to 90% of the container limit, unless you set
   it yourself. `AUTOMEMLIMIT` changes the ratio (`off` disables it).
+
+Enable it when many `QualityProfile` resources are managed, when many resources
+read the same large lists, or when SonarQube is slow to answer. Small lists take
+a few milliseconds, so caching them brings little.
 
 Supported resources:
 
