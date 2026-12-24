@@ -25,7 +25,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -335,10 +334,7 @@ func TestObserve(t *testing.T) {
 			got, err := e.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 
 			if tc.wantCondition != nil {
 				gotCondition := tc.mg.GetCondition(tc.wantCondition.Type)
@@ -452,10 +448,8 @@ func TestCreate(t *testing.T) {
 		},
 		"Success": {
 			objects: []client.Object{credentialsSecret()},
-			client: &fake.MockGitLabConfigurationsClient{
-				SearchGitlabConfigurationsFn: emptySearch,
-			},
-			mg: newTestConfiguration(testResourceName),
+			client:  &fake.MockGitLabConfigurationsClient{SearchGitlabConfigurationsFn: emptySearch},
+			mg:      newTestConfiguration(testResourceName),
 			want: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{
 				connectionDetailApplicationSecretKey: []byte(testApplicationSecret),
 			}},
@@ -474,10 +468,8 @@ func TestCreate(t *testing.T) {
 		},
 		"SuccessWithProvisioningToken": {
 			objects: []client.Object{credentialsSecret()},
-			client: &fake.MockGitLabConfigurationsClient{
-				SearchGitlabConfigurationsFn: emptySearch,
-			},
-			mg: newTestConfiguration(testResourceName, withProvisioningToken()),
+			client:  &fake.MockGitLabConfigurationsClient{SearchGitlabConfigurationsFn: emptySearch},
+			mg:      newTestConfiguration(testResourceName, withProvisioningToken()),
 			want: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{
 				connectionDetailApplicationSecretKey: []byte(testApplicationSecret),
 				connectionDetailProvisioningTokenKey: []byte(testProvisioningToken),
@@ -517,18 +509,13 @@ func TestCreate(t *testing.T) {
 			got, err := e.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Create() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want, got)
 
 			if gotExternalName := meta.GetExternalName(tc.mg); gotExternalName != tc.wantExternalName {
 				t.Errorf("Create() external name = %q, want %q", gotExternalName, tc.wantExternalName)
 			}
 
-			if diff := cmp.Diff(tc.wantOptions, gotOptions); diff != "" {
-				t.Errorf("Create() options -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create() options", tc.wantOptions, gotOptions)
 		})
 	}
 }
@@ -604,10 +591,7 @@ func TestUpdate(t *testing.T) {
 			got, err := e.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Update() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want, got)
 
 			if gotID != tc.wantID {
 				t.Errorf("Update() id = %q, want %q", gotID, tc.wantID)
@@ -629,10 +613,7 @@ func TestDelete(t *testing.T) {
 		mg      *v1alpha1.GitLabConfiguration
 		wantErr string
 	}{
-		"MissingExternalName": {
-			client: &fake.MockGitLabConfigurationsClient{},
-			mg:     newTestConfiguration(""),
-		},
+		"MissingExternalName": {client: &fake.MockGitLabConfigurationsClient{}, mg: newTestConfiguration("")},
 		"Success": {
 			client: &fake.MockGitLabConfigurationsClient{
 				DeleteGitlabConfigurationFn: func(id string) (*http.Response, error) {

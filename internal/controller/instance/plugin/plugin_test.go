@@ -24,7 +24,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -102,13 +101,8 @@ func runObserveCases(t *testing.T, cases map[string]struct {
 			e := &external{client: tc.client}
 			got, err := e.Observe(tc.args.ctx, tc.args.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Observe() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() observation -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe() observation", tc.want.o, got)
 		})
 	}
 }
@@ -116,11 +110,6 @@ func runObserveCases(t *testing.T, cases map[string]struct {
 // TestCreate tests the Create method.
 func TestCreate(t *testing.T) {
 	t.Parallel()
-
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Plugin
-	}
 
 	type want struct {
 		o            managed.ExternalCreation
@@ -130,7 +119,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPluginsClient
-		args   args
+		mg     *v1alpha1.Plugin
 		want   want
 	}{
 		"InstallAPIError": {
@@ -139,11 +128,8 @@ func TestCreate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, "")},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: errors.Wrap(errBoom, errInstallPlugin),
-			},
+			mg:   newPlugin(testPluginKey, ""),
+			want: want{o: managed.ExternalCreation{}, err: errors.Wrap(errBoom, errInstallPlugin)},
 		},
 		"SuccessSetsExternalNameToKey": {
 			client: &fake.MockPluginsClient{
@@ -151,10 +137,9 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, "")},
+			mg: newPlugin(testPluginKey, ""),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPluginKey,
 			},
 		},
@@ -165,18 +150,13 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Create() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create() result", tc.want.o, got)
 
 			if tc.want.externalName != "" {
-				p := tc.args.mg
+				p := tc.mg
 				if got := meta.GetExternalName(p); got != tc.want.externalName {
 					t.Errorf("Create() external name = %q, want %q", got, tc.want.externalName)
 				}
@@ -213,11 +193,6 @@ func TestCreatePassesCorrectKey(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Plugin
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -229,12 +204,12 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPluginsClient
-		args   args
+		mg     *v1alpha1.Plugin
 		want   want
 	}{
 		"EmptyExternalNameReturnsError": {
 			client: &fake.MockPluginsClient{},
-			args:   args{ctx: context.Background(), mg: newPlugin(testPluginKey, "")},
+			mg:     newPlugin(testPluginKey, ""),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.New("cannot update SonarQube Plugin without external name"),
@@ -246,11 +221,8 @@ func TestUpdate(t *testing.T) {
 					return nil, nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Wrap(errBoom, "cannot update SonarQube Plugin"),
-			},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalUpdate{}, err: errors.Wrap(errBoom, "cannot update SonarQube Plugin")},
 		},
 		"AlreadyPendingUpdate": {
 			client: &fake.MockPluginsClient{
@@ -260,11 +232,8 @@ func TestUpdate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{
-				o:   managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}},
-				err: nil,
-			},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 		"UpdateAPIError": {
 			client: &fake.MockPluginsClient{
@@ -273,11 +242,8 @@ func TestUpdate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Wrap(errBoom, "cannot update SonarQube Plugin"),
-			},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalUpdate{}, err: errors.Wrap(errBoom, "cannot update SonarQube Plugin")},
 		},
 		"Success": {
 			client: &fake.MockPluginsClient{
@@ -286,11 +252,8 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{
-				o:   managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}},
-				err: nil,
-			},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
 
@@ -299,15 +262,10 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update() result", tc.want.o, got)
 		})
 	}
 }
@@ -344,11 +302,6 @@ func TestUpdatePassesExternalNameAsKey(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Plugin
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -356,13 +309,13 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPluginsClient
-		args   args
+		mg     *v1alpha1.Plugin
 		want   want
 	}{
 		"EmptyExternalNameIsNoOp": {
 			client: &fake.MockPluginsClient{},
-			args:   args{ctx: context.Background(), mg: newPlugin(testPluginKey, "")},
-			want:   want{o: managed.ExternalDelete{}, err: nil},
+			mg:     newPlugin(testPluginKey, ""),
+			want:   want{o: managed.ExternalDelete{}},
 		},
 		"PendingAPIError": {
 			client: &fake.MockPluginsClient{
@@ -370,7 +323,7 @@ func TestDelete(t *testing.T) {
 					return nil, nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
+			mg:   newPlugin(testPluginKey, testPluginKey),
 			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errBoom, errUninstallPlugin)},
 		},
 		"AlreadyPendingRemoval": {
@@ -381,8 +334,8 @@ func TestDelete(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{o: managed.ExternalDelete{}, err: nil},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalDelete{}},
 		},
 		"PendingInstallIsCancelled": {
 			client: &fake.MockPluginsClient{
@@ -395,8 +348,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{o: managed.ExternalDelete{}, err: nil},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalDelete{}},
 		},
 		"PendingInstallCancelAPIError": {
 			client: &fake.MockPluginsClient{
@@ -409,7 +362,7 @@ func TestDelete(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
+			mg:   newPlugin(testPluginKey, testPluginKey),
 			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errBoom, errCancelPluginInstall)},
 		},
 		"PendingInstallAlongsideOtherOperationsIsNotCancelled": {
@@ -421,7 +374,7 @@ func TestDelete(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
+			mg:   newPlugin(testPluginKey, testPluginKey),
 			want: want{o: managed.ExternalDelete{}, err: errors.Errorf(errPluginInstallNotCancellable, testPluginKey)},
 		},
 		"UninstallAPIError": {
@@ -433,7 +386,7 @@ func TestDelete(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
+			mg:   newPlugin(testPluginKey, testPluginKey),
 			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errBoom, errUninstallPlugin)},
 		},
 		"Success": {
@@ -445,8 +398,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPlugin(testPluginKey, testPluginKey)},
-			want: want{o: managed.ExternalDelete{}, err: nil},
+			mg:   newPlugin(testPluginKey, testPluginKey),
+			want: want{o: managed.ExternalDelete{}},
 		},
 	}
 
@@ -455,15 +408,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Delete() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete() result", tc.want.o, got)
 		})
 	}
 }

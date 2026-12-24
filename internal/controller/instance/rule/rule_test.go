@@ -34,7 +34,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -83,11 +82,6 @@ func minimalRuleSpec() v1alpha1.RuleParameters {
 func TestObserve(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Rule
-	}
-
 	type want struct {
 		observation managed.ExternalObservation
 		errSubstr   string
@@ -95,15 +89,12 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		ext  *external
-		args args
+		mg   *v1alpha1.Rule
 		want want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
-			ext: newTestExternalClient(&fake.MockRulesClient{}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("", minimalRuleSpec()),
-			},
+			ext:  newTestExternalClient(&fake.MockRulesClient{}),
+			mg:   newTestRule("", minimalRuleSpec()),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowFailsReturnsError": {
@@ -112,14 +103,8 @@ func TestObserve(t *testing.T) {
 					return nil, nil, errRulesNotImplemented
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
-			want: want{
-				observation: managed.ExternalObservation{},
-				errSubstr:   "failed to get SonarQube Rule",
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
+			want: want{observation: managed.ExternalObservation{}, errSubstr: "failed to get SonarQube Rule"},
 		},
 		"SuccessfulObserveResourceUpToDate": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
@@ -135,17 +120,14 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
-					Key:                 "custom:rule",
-					Name:                "Custom Rule",
-					TemplateKey:         "java:TemplateRule",
-					MarkdownDescription: "A rule",
-					Severity:            new("MAJOR"),
-					Status:              new("READY"),
-				}),
-			},
+			mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
+				Key:                 "custom:rule",
+				Name:                "Custom Rule",
+				TemplateKey:         "java:TemplateRule",
+				MarkdownDescription: "A rule",
+				Severity:            new("MAJOR"),
+				Status:              new("READY"),
+			}),
 			want: want{
 				observation: managed.ExternalObservation{
 					ResourceExists:          true,
@@ -167,15 +149,12 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
-					Key:                 "custom:rule",
-					Name:                "Custom Rule",
-					TemplateKey:         "java:TemplateRule",
-					MarkdownDescription: "desc",
-				}),
-			},
+			mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
+				Key:                 "custom:rule",
+				Name:                "Custom Rule",
+				TemplateKey:         "java:TemplateRule",
+				MarkdownDescription: "desc",
+			}),
 			want: want{
 				observation: managed.ExternalObservation{
 					ResourceExists:          true,
@@ -189,20 +168,12 @@ func TestObserve(t *testing.T) {
 			ext: newTestExternalClient(&fake.MockRulesClient{
 				ShowFn: func(_ *sonar.RulesShowOptions) (*sonar.RulesShow, *http.Response, error) {
 					return &sonar.RulesShow{
-						Rule: sonar.RulesDetails{
-							Key:    "custom:rule",
-							Status: sonar.RuleStatusRemoved,
-						},
+						Rule: sonar.RulesDetails{Key: "custom:rule", Status: sonar.RuleStatusRemoved},
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
-			want: want{
-				observation: managed.ExternalObservation{ResourceExists: false},
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
+			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"NoLateInitializationForSeverity": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
@@ -217,16 +188,13 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
-					Key:                 "custom:rule",
-					Name:                "Custom Rule",
-					TemplateKey:         "java:TemplateRule",
-					MarkdownDescription: "desc",
-					// Severity is nil and is intentionally not late-initialized.
-				}),
-			},
+			mg: newTestRule("custom:rule", v1alpha1.RuleParameters{
+				Key:                 "custom:rule",
+				Name:                "Custom Rule",
+				TemplateKey:         "java:TemplateRule",
+				MarkdownDescription: "desc",
+				// Severity is nil and is intentionally not late-initialized.
+			}),
 			want: want{
 				observation: managed.ExternalObservation{
 					ResourceExists:          true,
@@ -242,7 +210,7 @@ func TestObserve(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tc.ext.Observe(tc.args.ctx, tc.args.mg)
+			got, err := tc.ext.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
@@ -250,9 +218,7 @@ func TestObserve(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.observation, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want.observation, got)
 		})
 	}
 }
@@ -264,11 +230,6 @@ var errRulesNotImplemented = errors.New("mock function not implemented")
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Rule
-	}
-
 	type want struct {
 		creation  managed.ExternalCreation
 		errSubstr string
@@ -276,7 +237,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		ext  *external
-		args args
+		mg   *v1alpha1.Rule
 		want want
 	}{
 		"CreateFails": {
@@ -285,14 +246,8 @@ func TestCreate(t *testing.T) {
 					return nil, nil, errRulesNotImplemented
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("", minimalRuleSpec()),
-			},
-			want: want{
-				creation:  managed.ExternalCreation{},
-				errSubstr: "failed to create SonarQube Rule",
-			},
+			mg:   newTestRule("", minimalRuleSpec()),
+			want: want{creation: managed.ExternalCreation{}, errSubstr: "failed to create SonarQube Rule"},
 		},
 		"SuccessfulCreate": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
@@ -302,13 +257,8 @@ func TestCreate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("", minimalRuleSpec()),
-			},
-			want: want{
-				creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-			},
+			mg:   newTestRule("", minimalRuleSpec()),
+			want: want{creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 		"ExternalNameSetAfterCreate": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
@@ -318,13 +268,8 @@ func TestCreate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("", minimalRuleSpec()),
-			},
-			want: want{
-				creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-			},
+			mg:   newTestRule("", minimalRuleSpec()),
+			want: want{creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
 
@@ -332,7 +277,7 @@ func TestCreate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tc.ext.Create(tc.args.ctx, tc.args.mg)
+			got, err := tc.ext.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
@@ -340,9 +285,7 @@ func TestCreate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.creation, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want.creation, got)
 		})
 	}
 }
@@ -351,11 +294,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Rule
-	}
-
 	type want struct {
 		update    managed.ExternalUpdate
 		errSubstr string
@@ -363,7 +301,7 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		ext  *external
-		args args
+		mg   *v1alpha1.Rule
 		want want
 	}{
 		"UpdateFails": {
@@ -372,14 +310,8 @@ func TestUpdate(t *testing.T) {
 					return nil, nil, errRulesNotImplemented
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
-			want: want{
-				update:    managed.ExternalUpdate{},
-				errSubstr: "failed to update SonarQube Rule",
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
+			want: want{update: managed.ExternalUpdate{}, errSubstr: "failed to update SonarQube Rule"},
 		},
 		"SuccessfulUpdate": {
 			ext: newTestExternalClient(&fake.MockRulesClient{
@@ -389,13 +321,8 @@ func TestUpdate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
-			want: want{
-				update: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}},
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
+			want: want{update: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
 
@@ -403,7 +330,7 @@ func TestUpdate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			got, err := tc.ext.Update(tc.args.ctx, tc.args.mg)
+			got, err := tc.ext.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
@@ -411,9 +338,7 @@ func TestUpdate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.update, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want.update, got)
 		})
 	}
 }
@@ -422,23 +347,18 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Rule
-	}
-
 	type want struct {
 		errSubstr string
 	}
 
 	cases := map[string]struct {
 		ext  *external
-		args args
+		mg   *v1alpha1.Rule
 		want want
 	}{
 		"EmptyExternalNameSucceeds": {
 			ext:  newTestExternalClient(&fake.MockRulesClient{}),
-			args: args{ctx: context.Background(), mg: newTestRule("", minimalRuleSpec())},
+			mg:   newTestRule("", minimalRuleSpec()),
 			want: want{},
 		},
 		"DeleteFails": {
@@ -447,10 +367,7 @@ func TestDelete(t *testing.T) {
 					return nil, errRulesNotImplemented
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
 			want: want{errSubstr: "failed to delete SonarQube Rule"},
 		},
 		"SuccessfulDelete": {
@@ -459,10 +376,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			}),
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestRule("custom:rule", minimalRuleSpec()),
-			},
+			mg:   newTestRule("custom:rule", minimalRuleSpec()),
 			want: want{},
 		},
 	}
@@ -471,7 +385,7 @@ func TestDelete(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			_, err := tc.ext.Delete(tc.args.ctx, tc.args.mg)
+			_, err := tc.ext.Delete(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 		})

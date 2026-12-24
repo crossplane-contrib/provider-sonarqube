@@ -26,7 +26,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -237,13 +236,8 @@ func TestObserve(t *testing.T) {
 			e := &external{client: tc.client}
 			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Observe() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() observation -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.err, err)
+			controllertest.CheckDiff(t, "Observe() observation", tc.want, got)
 		})
 	}
 }
@@ -287,9 +281,7 @@ func TestObservePopulatesStatus(t *testing.T) {
 		},
 	}
 
-	if diff := cmp.Diff(want, app.Status.AtProvider); diff != "" {
-		t.Errorf("Observe() status -want +got:\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Observe() status", want, app.Status.AtProvider)
 
 	if app.GetCondition(xpv1.TypeReady).Reason != xpv1.Available().Reason {
 		t.Errorf("Observe() expected Available condition")
@@ -337,9 +329,7 @@ func TestCreate(t *testing.T) {
 			e := &external{client: tc.client}
 			_, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Create() error -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.err, err)
 
 			if tc.wantExternalName != "" {
 				if got := meta.GetExternalName(tc.mg); got != tc.wantExternalName {
@@ -435,10 +425,7 @@ func TestUpdate(t *testing.T) {
 			mg:  newApplication("", nil),
 			err: errors.Errorf(errExternalNameNotSet, "test-application"),
 		},
-		"FullSync": {
-			mg:        driftedApplication(),
-			wantCalls: fullSync,
-		},
+		"FullSync": {mg: driftedApplication(), wantCalls: fullSync},
 		"InSyncIsNoOp": {
 			mg: func() *v1alpha1.Application {
 				app := newApplication(testApplicationKey, []string{"proj-a"}, newBranch("release", "proj-a", "release-a"))
@@ -537,13 +524,8 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: recordingClient(&calls, tc.failOn)}
 			_, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.wantCalls, calls); diff != "" {
-				t.Errorf("Update() calls -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.err, err)
+			controllertest.CheckDiff(t, "Update() calls", tc.wantCalls, calls)
 		})
 	}
 }
@@ -557,10 +539,7 @@ func TestDelete(t *testing.T) {
 		mg     *v1alpha1.Application
 		err    error
 	}{
-		"EmptyExternalNameIsNoOp": {
-			client: &fake.MockApplicationsClient{},
-			mg:     newApplication("", nil),
-		},
+		"EmptyExternalNameIsNoOp": {client: &fake.MockApplicationsClient{}, mg: newApplication("", nil)},
 		"DeleteAPIError": {
 			client: &fake.MockApplicationsClient{
 				DeleteFn: func(_ *sonar.ApplicationsDeleteOptions) (*http.Response, error) {
@@ -599,9 +578,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 			_, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Delete() error -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.err, err)
 		})
 	}
 }

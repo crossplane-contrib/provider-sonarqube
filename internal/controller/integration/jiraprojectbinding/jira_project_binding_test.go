@@ -193,10 +193,7 @@ func TestObserve(t *testing.T) {
 
 			got, err := e.Observe(context.Background(), tc.binding)
 			controllertest.CheckError(t, "Observe", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 
 			if tc.want.ResourceExists {
 				if tc.binding.Status.AtProvider.SonarProjectID != testUUID {

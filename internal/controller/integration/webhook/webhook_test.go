@@ -109,11 +109,6 @@ func buildKubeClient(objects []runtime.Object) *fakekube.ClientBuilder {
 func TestObserve(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Webhook
-	}
-
 	type want struct {
 		observation managed.ExternalObservation
 		errSubstr   string
@@ -122,13 +117,13 @@ func TestObserve(t *testing.T) {
 	cases := map[string]struct {
 		objects       []runtime.Object
 		webhookClient *fake.MockWebhooksClient
-		args          args
+		mg            *v1alpha1.Webhook
 		want          want
 	}{
 		"MissingExternalNameReturnsNotExists": {
 			objects:       []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{},
-			args:          args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:            newTestWebhook("", nil),
 			want:          want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ListErrorReturnsError": {
@@ -138,7 +133,7 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{observation: managed.ExternalObservation{}, errSubstr: errListWebhooks},
 		},
 		"WebhookNotInListReturnsNotExists": {
@@ -148,7 +143,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.WebhooksList{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"WebhookExistsAndUpToDate": {
@@ -160,7 +155,7 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg: newTestWebhook(testExternalName, nil),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -174,7 +169,7 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg: newTestWebhook(testExternalName, nil),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: false, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -188,7 +183,7 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, webhookSecretRef("hook-secret", "value"))},
+			mg: newTestWebhook(testExternalName, webhookSecretRef("hook-secret", "value")),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: false, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -202,7 +197,7 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, webhookSecretRef("missing-secret", "value"))},
+			mg:   newTestWebhook(testExternalName, webhookSecretRef("missing-secret", "value")),
 			want: want{observation: managed.ExternalObservation{}, errSubstr: errGetSecret},
 		},
 		"SavedSecretMissingTreatedAsEmpty": {
@@ -214,12 +209,12 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
+			mg: func() *v1alpha1.Webhook {
 				wh := newTestWebhook(testExternalName, nil)
 				wh.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "missing-conn-secret"})
 
 				return wh
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -236,12 +231,12 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
+			mg: func() *v1alpha1.Webhook {
 				wh := newTestWebhook(testExternalName, webhookSecretRef("hook-secret", "value"))
 				wh.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "conn-secret"})
 
 				return wh
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -258,12 +253,12 @@ func TestObserve(t *testing.T) {
 					}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.Webhook {
+			mg: func() *v1alpha1.Webhook {
 				wh := newTestWebhook(testExternalName, webhookSecretRef("hook-secret", "value"))
 				wh.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "conn-secret"})
 
 				return wh
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: false, ConnectionDetails: managed.ConnectionDetails{},
 			}},
@@ -277,7 +272,7 @@ func TestObserve(t *testing.T) {
 			kube := buildKubeClient(tc.objects).Build()
 			externalClient := &external{kubeClient: kube, client: tc.webhookClient}
 
-			got, err := externalClient.Observe(tc.args.ctx, tc.args.mg)
+			got, err := externalClient.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
@@ -300,11 +295,6 @@ func TestObserve(t *testing.T) {
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Webhook
-	}
-
 	type want struct {
 		errSubstr string
 	}
@@ -312,13 +302,13 @@ func TestCreate(t *testing.T) {
 	cases := map[string]struct {
 		objects       []runtime.Object
 		webhookClient *fake.MockWebhooksClient
-		args          args
+		mg            *v1alpha1.Webhook
 		want          want
 	}{
 		"MissingSecretReturnsError": {
 			objects:       []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{},
-			args:          args{ctx: context.Background(), mg: newTestWebhook("", webhookSecretRef("missing-secret", "value"))},
+			mg:            newTestWebhook("", webhookSecretRef("missing-secret", "value")),
 			want:          want{errSubstr: errGetSecret},
 		},
 		"CreateAPIErrorReturnsError": {
@@ -328,7 +318,7 @@ func TestCreate(t *testing.T) {
 					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:   newTestWebhook("", nil),
 			want: want{errSubstr: errCreateWebhook},
 		},
 		"SuccessfulCreate": {
@@ -338,7 +328,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:   newTestWebhook("", nil),
 			want: want{},
 		},
 		"SuccessfulCreateWithSecret": {
@@ -352,7 +342,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.WebhooksCreate{Webhook: sonar.WebhooksDefinition{Key: testExternalName}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook("", webhookSecretRef("hook-secret", "value"))},
+			mg:   newTestWebhook("", webhookSecretRef("hook-secret", "value")),
 			want: want{},
 		},
 		"CreateAPIReturnsEmptyWebhookKey": {
@@ -362,7 +352,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.WebhooksCreate{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:   newTestWebhook("", nil),
 			want: want{errSubstr: "API response missing webhook key"},
 		},
 	}
@@ -374,7 +364,7 @@ func TestCreate(t *testing.T) {
 			kube := buildKubeClient(tc.objects).Build()
 			externalClient := &external{kubeClient: kube, client: tc.webhookClient}
 
-			_, err := externalClient.Create(tc.args.ctx, tc.args.mg)
+			_, err := externalClient.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 		})
@@ -385,11 +375,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Webhook
-	}
-
 	type want struct {
 		errSubstr string
 	}
@@ -397,13 +382,13 @@ func TestUpdate(t *testing.T) {
 	cases := map[string]struct {
 		objects       []runtime.Object
 		webhookClient *fake.MockWebhooksClient
-		args          args
+		mg            *v1alpha1.Webhook
 		want          want
 	}{
 		"MissingExternalNameReturnsError": {
 			objects:       []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{},
-			args:          args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:            newTestWebhook("", nil),
 			want:          want{errSubstr: "external name is not set"},
 		},
 		"UpdateAPIErrorReturnsError": {
@@ -414,7 +399,7 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{errSubstr: errUpdateWebhook},
 		},
 		"SuccessfulUpdate": {
@@ -424,13 +409,13 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{},
 		},
 		"UpdateReadSecretErrorReturnsError": {
 			objects:       []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{},
-			args:          args{ctx: context.Background(), mg: newTestWebhook(testExternalName, webhookSecretRef("missing-secret", "value"))},
+			mg:            newTestWebhook(testExternalName, webhookSecretRef("missing-secret", "value")),
 			want:          want{errSubstr: errGetSecret},
 		},
 	}
@@ -442,7 +427,7 @@ func TestUpdate(t *testing.T) {
 			kube := buildKubeClient(tc.objects).Build()
 			externalClient := &external{kubeClient: kube, client: tc.webhookClient}
 
-			_, err := externalClient.Update(tc.args.ctx, tc.args.mg)
+			_, err := externalClient.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 		})
@@ -453,11 +438,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Webhook
-	}
-
 	type want struct {
 		errSubstr string
 	}
@@ -465,13 +445,13 @@ func TestDelete(t *testing.T) {
 	cases := map[string]struct {
 		objects       []runtime.Object
 		webhookClient *fake.MockWebhooksClient
-		args          args
+		mg            *v1alpha1.Webhook
 		want          want
 	}{
 		"MissingExternalNameIsNoop": {
 			objects:       []runtime.Object{},
 			webhookClient: &fake.MockWebhooksClient{},
-			args:          args{ctx: context.Background(), mg: newTestWebhook("", nil)},
+			mg:            newTestWebhook("", nil),
 			want:          want{},
 		},
 		"DeleteAPIErrorReturnsError": {
@@ -482,7 +462,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{errSubstr: errDeleteWebhook},
 		},
 		"SuccessfulDelete": {
@@ -492,7 +472,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestWebhook(testExternalName, nil)},
+			mg:   newTestWebhook(testExternalName, nil),
 			want: want{},
 		},
 	}
@@ -504,7 +484,7 @@ func TestDelete(t *testing.T) {
 			kube := buildKubeClient(tc.objects).Build()
 			externalClient := &external{kubeClient: kube, client: tc.webhookClient}
 
-			_, err := externalClient.Delete(tc.args.ctx, tc.args.mg)
+			_, err := externalClient.Delete(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 		})

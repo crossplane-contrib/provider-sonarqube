@@ -74,28 +74,19 @@ func TestObserve(t *testing.T) {
 		wantUpToDate bool
 		wantErr      string
 	}{
-		"GetError": {
-			client:  &fake.MockFixSuggestionsClient{},
-			wantErr: errGetEnablement,
-		},
+		"GetError": {client: &fake.MockFixSuggestionsClient{}, wantErr: errGetEnablement},
 		"UpToDate": {
 			client:       enablementClient(v1alpha1.AICodeFixEnabledForSomeProjects, []string{"b", "a"}, nil),
 			wantExists:   true,
 			wantUpToDate: true,
 		},
-		"Drifted": {
-			client:     enablementClient(v1alpha1.AICodeFixDisabled, nil, nil),
-			wantExists: true,
-		},
+		"Drifted": {client: enablementClient(v1alpha1.AICodeFixDisabled, nil, nil), wantExists: true},
 		"DeletingStillEnabled": {
 			client:     enablementClient(v1alpha1.AICodeFixEnabledForAllProjects, nil, nil),
 			deleting:   true,
 			wantExists: true,
 		},
-		"DeletingDisabled": {
-			client:   enablementClient(v1alpha1.AICodeFixDisabled, nil, nil),
-			deleting: true,
-		},
+		"DeletingDisabled": {client: enablementClient(v1alpha1.AICodeFixDisabled, nil, nil), deleting: true},
 	}
 
 	for name, tc := range cases {

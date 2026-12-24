@@ -26,7 +26,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -328,10 +327,7 @@ func TestObserve(t *testing.T) {
 			got, err := e.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 
 			if tc.wantCondition != nil {
 				gotCondition := tc.mg.GetCondition(tc.wantCondition.Type)
@@ -395,10 +391,7 @@ func TestCreate(t *testing.T) {
 		wantErr          string
 		wantExternalName string
 	}{
-		"MissingClientSecret": {
-			client:  &fake.MockSlackIntegrationsClient{},
-			wantErr: errGetClientSecret,
-		},
+		"MissingClientSecret": {client: &fake.MockSlackIntegrationsClient{}, wantErr: errGetClientSecret},
 		"ListError": {
 			objects: []client.Object{credentialsSecret()},
 			client:  &fake.MockSlackIntegrationsClient{ListIntegrationConfigurationsFn: listFailing(http.StatusInternalServerError)},
@@ -471,10 +464,7 @@ func TestCreate(t *testing.T) {
 			got, err := e.Create(context.Background(), cr)
 
 			controllertest.CheckError(t, "Create", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Create() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want, got)
 
 			if externalName := meta.GetExternalName(cr); externalName != tc.wantExternalName {
 				t.Errorf("Create() external name = %q, want %q", externalName, tc.wantExternalName)
@@ -540,10 +530,7 @@ func TestUpdate(t *testing.T) {
 			got, err := e.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Update() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want, got)
 		})
 	}
 }
@@ -557,10 +544,7 @@ func TestDelete(t *testing.T) {
 		mg      *v1alpha1.SlackIntegration
 		wantErr string
 	}{
-		"MissingExternalName": {
-			client: &fake.MockSlackIntegrationsClient{},
-			mg:     newTestSlack(""),
-		},
+		"MissingExternalName": {client: &fake.MockSlackIntegrationsClient{}, mg: newTestSlack("")},
 		"Success": {
 			client: &fake.MockSlackIntegrationsClient{
 				DeleteIntegrationConfigurationFn: func(id string) (*http.Response, error) {

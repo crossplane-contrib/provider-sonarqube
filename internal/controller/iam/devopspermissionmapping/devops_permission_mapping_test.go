@@ -92,10 +92,7 @@ func TestObserve(t *testing.T) {
 		wantErr       bool
 		wantAvailable bool
 	}{
-		"NoExternalName": {
-			client:  searchReturning(customRole),
-			mapping: noExternalName,
-		},
+		"NoExternalName": {client: searchReturning(customRole), mapping: noExternalName},
 		"ExternalNameMismatch": {
 			client:  searchReturning(baseRole, customRole),
 			mapping: otherExternalName,
@@ -110,10 +107,7 @@ func TestObserve(t *testing.T) {
 			mapping: newMapping("custom"),
 			wantErr: true,
 		},
-		"Missing": {
-			client:  searchReturning(baseRole),
-			mapping: newMapping("custom"),
-		},
+		"Missing": {client: searchReturning(baseRole), mapping: newMapping("custom")},
 		"UpToDate": {
 			client:        searchReturning(baseRole),
 			mapping:       newMapping("maintain", "scan"),
@@ -186,9 +180,7 @@ func TestCreate(t *testing.T) {
 			}
 
 			want := &sonar.DopTranslationPermissionMappingCreateOptions{Role: "custom", Permissions: sonar.DopTranslationPermissions{User: true}}
-			if diff := cmp.Diff(want, got); diff != "" {
-				t.Errorf("Create() options (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create() options", want, got)
 
 			if meta.GetExternalName(mapping) != "custom" {
 				t.Errorf("Create() external name = %q, want %q", meta.GetExternalName(mapping), "custom")

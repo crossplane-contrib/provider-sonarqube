@@ -83,10 +83,8 @@ func TestObserve(t *testing.T) {
 	}{
 		"MissingExternalNameReturnsNotExists": {
 			client: &fake.MockPermissionsTemplatesClient{},
-			mg: &v1alpha1.PermissionsTemplate{
-				ObjectMeta: metav1.ObjectMeta{Name: templateNameA},
-			},
-			want: managed.ExternalObservation{ResourceExists: false},
+			mg:     &v1alpha1.PermissionsTemplate{ObjectMeta: metav1.ObjectMeta{Name: templateNameA}},
+			want:   managed.ExternalObservation{ResourceExists: false},
 		},
 		"SearchErrorReturnsWrappedError": {
 			client: &fake.MockPermissionsTemplatesClient{

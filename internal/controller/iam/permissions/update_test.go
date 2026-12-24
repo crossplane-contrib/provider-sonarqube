@@ -52,11 +52,8 @@ func TestUpdate(t *testing.T) {
 	}{
 		"EmptyExternalName": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("", "devs", []string{"scan"}),
-			},
-			want: want{errSubstr: "external name is not set"},
+			args:   args{ctx: context.Background(), mg: newTestGroupPermissions("", "devs", []string{"scan"})},
+			want:   want{errSubstr: "external name is not set"},
 		},
 		"NoDiff": {
 			client: &fake.MockPermissionsClient{},
@@ -113,9 +110,7 @@ func TestUpdate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.update, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want.update, got)
 		})
 	}
 

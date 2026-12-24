@@ -26,7 +26,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -89,11 +88,6 @@ func newPortfolioWithMode(key, name, externalName, mode, regexp, tags, branch st
 func TestObserve(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Portfolio
-	}
-
 	type want struct {
 		o   managed.ExternalObservation
 		err error
@@ -101,16 +95,13 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPortfoliosClient
-		args   args
+		mg     *v1alpha1.Portfolio
 		want   want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			client: &fake.MockPortfoliosClient{},
-			args:   args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:     newPortfolio(testPortfolioKey, testPortfolioName, ""),
+			want:   want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowNotFoundReturnsNotExists": {
 			client: &fake.MockPortfoliosClient{
@@ -118,11 +109,8 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusNotFound), errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowAPIError": {
 			client: &fake.MockPortfoliosClient{
@@ -130,11 +118,8 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusOK), errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalObservation{},
-				err: errors.Wrap(errBoom, errObservePortfolio),
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalObservation{}, err: errors.Wrap(errBoom, errObservePortfolio)},
 		},
 		"ExistsAndUpToDate": {
 			client: &fake.MockPortfoliosClient{
@@ -145,7 +130,7 @@ func TestObserve(t *testing.T) {
 						SelectionMode: selectionModeNone}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
+			mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
@@ -153,7 +138,6 @@ func TestObserve(t *testing.T) {
 					ResourceLateInitialized: false,
 					ConnectionDetails:       managed.ConnectionDetails{},
 				},
-				err: nil,
 			},
 		},
 		"ParentShowAPIError": {
@@ -166,17 +150,14 @@ func TestObserve(t *testing.T) {
 					return newPortfolioDetails(testPortfolioName), controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newSubPortfolio(testParentKey)},
-			want: want{
-				o:   managed.ExternalObservation{},
-				err: errors.Wrapf(errBoom, errObserveParent, testParentKey),
-			},
+			mg:   newSubPortfolio(testParentKey),
+			want: want{o: managed.ExternalObservation{}, err: errors.Wrapf(errBoom, errObserveParent, testParentKey)},
 		},
 		"ParentUpToDate": {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: showWithParent(testParentKey), //nolint:bodyclose // fake responses have no body
 			},
-			args: args{ctx: context.Background(), mg: newSubPortfolio(testParentKey)},
+			mg: newSubPortfolio(testParentKey),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:    true,
@@ -189,7 +170,7 @@ func TestObserve(t *testing.T) {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: showWithParent(testParentKey), //nolint:bodyclose // fake responses have no body
 			},
-			args: args{ctx: context.Background(), mg: newSubPortfolio("missing-parent")},
+			mg: newSubPortfolio("missing-parent"),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:    true,
@@ -202,7 +183,7 @@ func TestObserve(t *testing.T) {
 			client: &fake.MockPortfoliosClient{
 				ShowFn: showWithParent(testParentKey), //nolint:bodyclose // fake responses have no body
 			},
-			args: args{ctx: context.Background(), mg: newSubPortfolio("other-parent")},
+			mg: newSubPortfolio("other-parent"),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:    true,
@@ -220,7 +201,7 @@ func TestObserve(t *testing.T) {
 						SelectionMode: selectionModeNone}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
+			mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
@@ -228,7 +209,6 @@ func TestObserve(t *testing.T) {
 					ResourceLateInitialized: false,
 					ConnectionDetails:       managed.ConnectionDetails{},
 				},
-				err: nil,
 			},
 		},
 	}
@@ -238,15 +218,10 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Observe() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() observation -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe() observation", tc.want.o, got)
 		})
 	}
 }
@@ -295,11 +270,6 @@ func showWithParent(parent string) func(opt *sonar.ViewsShowOptions) (*sonar.Vie
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Portfolio
-	}
-
 	type want struct {
 		o            managed.ExternalCreation
 		err          error
@@ -312,7 +282,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPortfoliosClient
-		args   args
+		mg     *v1alpha1.Portfolio
 		want   want
 	}{
 		"CreateAPIError": {
@@ -321,11 +291,8 @@ func TestCreate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: errors.Wrap(errBoom, errCreatePortfolio),
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, ""),
+			want: want{o: managed.ExternalCreation{}, err: errors.Wrap(errBoom, errCreatePortfolio)},
 		},
 		"SetSelectionModeError": {
 			client: &fake.MockPortfoliosClient{
@@ -336,7 +303,7 @@ func TestCreate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
+			mg: newPortfolio(testPortfolioKey, testPortfolioName, ""),
 			want: want{
 				o:   managed.ExternalCreation{},
 				err: errors.Wrap(errors.Wrap(errBoom, "cannot set NONE selection mode"), errSetSelectionMode),
@@ -349,10 +316,9 @@ func TestCreate(t *testing.T) {
 				},
 				SetNoneModeFn: okNoneMode,
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
+			mg: newPortfolio(testPortfolioKey, testPortfolioName, ""),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -365,10 +331,9 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeManual, "", "", "")},
+			mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeManual, "", "", ""),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -381,10 +346,9 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRegexp, ".*", "", "main")},
+			mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRegexp, ".*", "", "main"),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -397,10 +361,9 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRemaining, "", "", "")},
+			mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeRemaining, "", "", ""),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -415,10 +378,9 @@ func TestCreate(t *testing.T) {
 				},
 				SetNoneModeFn: okNoneMode,
 			},
-			args: args{ctx: context.Background(), mg: newSubPortfolio(testParentKey)},
+			mg: newSubPortfolio(testParentKey),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -431,10 +393,9 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeTags, "", "java,go", "")},
+			mg: newPortfolioWithMode(testPortfolioKey, testPortfolioName, "", selectionModeTags, "", "java,go", ""),
 			want: want{
 				o:            managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}},
-				err:          nil,
 				externalName: testPortfolioKey,
 			},
 		},
@@ -445,18 +406,13 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Create() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create() result", tc.want.o, got)
 
 			if tc.want.externalName != "" {
-				p := tc.args.mg
+				p := tc.mg
 				if gotName := meta.GetExternalName(p); gotName != tc.want.externalName {
 					t.Errorf("Create() external name = %q, want %q", gotName, tc.want.externalName)
 				}
@@ -469,11 +425,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Portfolio
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -485,16 +436,13 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPortfoliosClient
-		args   args
+		mg     *v1alpha1.Portfolio
 		want   want
 	}{
 		"EmptyExternalNameReturnsError": {
 			client: &fake.MockPortfoliosClient{},
-			args:   args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Errorf(errExternalNameNotSet, "test-portfolio"),
-			},
+			mg:     newPortfolio(testPortfolioKey, testPortfolioName, ""),
+			want:   want{o: managed.ExternalUpdate{}, err: errors.Errorf(errExternalNameNotSet, "test-portfolio")},
 		},
 		"UpdateAPIError": {
 			client: &fake.MockPortfoliosClient{
@@ -502,11 +450,8 @@ func TestUpdate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Wrap(errBoom, errUpdatePortfolio),
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalUpdate{}, err: errors.Wrap(errBoom, errUpdatePortfolio)},
 		},
 		"SetSelectionModeError": {
 			client: &fake.MockPortfoliosClient{
@@ -517,7 +462,7 @@ func TestUpdate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
+			mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.Wrap(errBoom, "cannot set NONE selection mode"), errSetSelectionMode),
@@ -530,11 +475,8 @@ func TestUpdate(t *testing.T) {
 				},
 				SetNoneModeFn: okNoneMode,
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}},
-				err: nil,
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
 
@@ -543,15 +485,10 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update() result", tc.want.o, got)
 		})
 	}
 }
@@ -560,11 +497,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Portfolio
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -572,13 +504,13 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPortfoliosClient
-		args   args
+		mg     *v1alpha1.Portfolio
 		want   want
 	}{
 		"EmptyExternalNameReturnsNil": {
 			client: &fake.MockPortfoliosClient{},
-			args:   args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, "")},
-			want:   want{o: managed.ExternalDelete{}, err: nil},
+			mg:     newPortfolio(testPortfolioKey, testPortfolioName, ""),
+			want:   want{o: managed.ExternalDelete{}},
 		},
 		"DeleteAPIError": {
 			client: &fake.MockPortfoliosClient{
@@ -586,11 +518,8 @@ func TestDelete(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: errors.Wrap(errBoom, errDeletePortfolio),
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errBoom, errDeletePortfolio)},
 		},
 		"NotFoundIsDeleted": {
 			client: &fake.MockPortfoliosClient{
@@ -598,11 +527,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusNotFound), errBoom //nolint:nilnil // SonarQube returns the 404 response alongside the error
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalDelete{}},
 		},
 		"Success": {
 			client: &fake.MockPortfoliosClient{
@@ -610,11 +536,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey)},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:   newPortfolio(testPortfolioKey, testPortfolioName, testPortfolioKey),
+			want: want{o: managed.ExternalDelete{}},
 		},
 	}
 
@@ -623,15 +546,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Delete() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() result -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete() result", tc.want.o, got)
 		})
 	}
 }
@@ -880,9 +798,7 @@ func TestUpdateReconcilesMembers(t *testing.T) {
 		"AddPortfolio ref-new",
 		"RemovePortfolio ref-old",
 	}
-	if diff := cmp.Diff(want, calls); diff != "" {
-		t.Errorf("Update() calls -want +got:\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Update() calls", want, calls)
 }
 
 // TestUpdateSetsManualMode verifies Update sets the MANUAL selection mode
@@ -902,9 +818,7 @@ func TestUpdateSetsManualMode(t *testing.T) {
 		t.Fatalf("Update() unexpected error: %v", err)
 	}
 
-	if diff := cmp.Diff([]string{"Update", "SetManualMode"}, calls); diff != "" {
-		t.Errorf("Update() calls -want +got:\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Update() calls", []string{"Update", "SetManualMode"}, calls)
 }
 
 // TestUpdateMemberErrors verifies Update reports the failing member call.
@@ -934,9 +848,7 @@ func TestUpdateMemberErrors(t *testing.T) {
 			e := &external{client: recordingPortfoliosClient(&calls, fail)}
 
 			_, err := e.Update(context.Background(), newManualPortfolio())
-			if diff := cmp.Diff(want, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", want, err)
 		})
 	}
 }

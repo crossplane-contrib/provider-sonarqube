@@ -25,7 +25,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -49,14 +48,17 @@ const (
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
 
+// newQualityGate returns a QualityGate with the given parameters.
+func newQualityGate(params v1alpha1.QualityGateParameters) *v1alpha1.QualityGate {
+	return &v1alpha1.QualityGate{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-gate"},
+		Spec:       v1alpha1.QualityGateSpec{ForProvider: params},
+	}
+}
+
 // TestObserve tests the Observe method.
 func TestObserve(t *testing.T) {
 	t.Parallel()
-
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
 
 	type want struct {
 		o   managed.ExternalObservation
@@ -65,24 +67,13 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			client: &fake.MockQualityGatesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-gate",
-						Annotations: map[string]string{},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:     newQualityGate(v1alpha1.QualityGateParameters{}),
+			want:   want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowNotFoundReturnsNotExists": {
 			client: &fake.MockQualityGatesClient{
@@ -90,24 +81,8 @@ func TestObserve(t *testing.T) {
 					return nil, &http.Response{StatusCode: http.StatusNotFound}, errors.New("not found")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:   controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{})),
+			want: want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowFailsReturnsError": {
 			client: &fake.MockQualityGatesClient{
@@ -115,23 +90,8 @@ func TestObserve(t *testing.T) {
 					return nil, &http.Response{StatusCode: http.StatusInternalServerError}, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				err: errors.Wrap(errors.New("api error"), errObserveQualityGate),
-			},
+			mg:   controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{})),
+			want: want{err: errors.Wrap(errors.New("api error"), errObserveQualityGate)},
 		},
 		"SuccessfulObserveResourceExists": {
 			client: &fake.MockQualityGatesClient{
@@ -146,33 +106,16 @@ func TestObserve(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(false), // explicitly set to match observation and avoid late initialization
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:    "test-gate",
+				Default: new(false), // explicitly set to match observation and avoid late initialization
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        true,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"ResourceNotUpToDateWhenNamesDiffer": {
@@ -188,33 +131,16 @@ func TestObserve(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(false), // explicitly set to match observation and avoid late initialization
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:    "test-gate",
+				Default: new(false), // explicitly set to match observation and avoid late initialization
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        false,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"LateInitializeDefault": {
@@ -230,33 +156,13 @@ func TestObserve(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: nil,
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate", Default: nil})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        true,
 					ResourceLateInitialized: true,
 				},
-				err: nil,
 			},
 		},
 	}
@@ -266,15 +172,10 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Observe() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe()", tc.want.o, got)
 		})
 	}
 }
@@ -283,11 +184,6 @@ func TestObserve(t *testing.T) {
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
-
 	type want struct {
 		o   managed.ExternalCreation
 		err error
@@ -295,7 +191,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"CreateFails": {
@@ -304,17 +200,7 @@ func TestCreate(t *testing.T) {
 					return nil, nil, errors.New("create error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-gate"},
-					Spec: v1alpha1.QualityGateSpec{
-						ForProvider: v1alpha1.QualityGateParameters{
-							Name: "test-gate",
-						},
-					},
-				},
-			},
+			mg: newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate"}),
 			want: want{
 				o:   managed.ExternalCreation{},
 				err: errors.Wrap(errors.New("create error"), errCreateQualityGate),
@@ -323,50 +209,25 @@ func TestCreate(t *testing.T) {
 		"SuccessfulCreate": {
 			client: &fake.MockQualityGatesClient{
 				CreateFn: func(opt *sonar.QualitygatesCreateOptions) (*sonar.QualitygatesCreate, *http.Response, error) {
-					return &sonar.QualitygatesCreate{
-						Name: opt.Name,
-					}, nil, nil
+					return &sonar.QualitygatesCreate{Name: opt.Name}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-gate"},
-					Spec: v1alpha1.QualityGateSpec{
-						ForProvider: v1alpha1.QualityGateParameters{
-							Name: "test-gate",
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			mg:   newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate"}),
+			want: want{o: managed.ExternalCreation{}},
 		},
 		"ExternalNameSetToSonarQubeName": {
 			client: &fake.MockQualityGatesClient{
 				CreateFn: func(opt *sonar.QualitygatesCreateOptions) (*sonar.QualitygatesCreate, *http.Response, error) {
-					return &sonar.QualitygatesCreate{
-						Name: "MySonarQubeGateName",
-					}, nil, nil
+					return &sonar.QualitygatesCreate{Name: "MySonarQubeGateName"}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{Name: "k8s-resource-name"},
-					Spec: v1alpha1.QualityGateSpec{
-						ForProvider: v1alpha1.QualityGateParameters{
-							Name: "MySonarQubeGateName",
-						},
-					},
+			mg: &v1alpha1.QualityGate{
+				ObjectMeta: metav1.ObjectMeta{Name: "k8s-resource-name"},
+				Spec: v1alpha1.QualityGateSpec{
+					ForProvider: v1alpha1.QualityGateParameters{Name: "MySonarQubeGateName"},
 				},
 			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			want: want{o: managed.ExternalCreation{}},
 		},
 		"CreateWithDefaultTrue": {
 			client: &fake.MockQualityGatesClient{
@@ -384,46 +245,24 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-gate"}, // different from SonarQube name
-					Spec: v1alpha1.QualityGateSpec{
-						ForProvider: v1alpha1.QualityGateParameters{
-							Name:    "my-sonar-gate",
-							Default: new(true),
-						},
-					},
+			mg: &v1alpha1.QualityGate{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-gate"}, // different from SonarQube name
+				Spec: v1alpha1.QualityGateSpec{
+					ForProvider: v1alpha1.QualityGateParameters{Name: "my-sonar-gate", Default: new(true)},
 				},
 			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			want: want{o: managed.ExternalCreation{}},
 		},
 		"CreateWithDefaultTrueButSetDefaultFails": {
 			client: &fake.MockQualityGatesClient{
 				CreateFn: func(opt *sonar.QualitygatesCreateOptions) (*sonar.QualitygatesCreate, *http.Response, error) {
-					return &sonar.QualitygatesCreate{
-						Name: opt.Name,
-					}, nil, nil
+					return &sonar.QualitygatesCreate{Name: opt.Name}, nil, nil
 				},
 				SetDefaultFn: func(opt *sonar.QualitygatesSetDefaultOptions) (*http.Response, error) {
 					return nil, errors.New("set default error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-gate"},
-					Spec: v1alpha1.QualityGateSpec{
-						ForProvider: v1alpha1.QualityGateParameters{
-							Name:    "test-gate",
-							Default: new(true),
-						},
-					},
-				},
-			},
+			mg: newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate", Default: new(true)}),
 			want: want{
 				o:   managed.ExternalCreation{},
 				err: errors.Wrap(errors.New("set default error"), errDefaultQualityGate),
@@ -436,15 +275,10 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Create() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create()", tc.want.o, got)
 		})
 	}
 }
@@ -453,11 +287,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -465,20 +294,12 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"EmptyExternalNameReturnsError": {
 			client: &fake.MockQualityGatesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-gate",
-						Annotations: map[string]string{},
-					},
-				},
-			},
+			mg:     newQualityGate(v1alpha1.QualityGateParameters{}),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: fmt.Errorf("external name is not set for Quality Gate %s", "test-gate"),
@@ -490,30 +311,8 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(true),
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: nil,
-			},
+			mg:   controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate", Default: new(true)})),
+			want: want{o: managed.ExternalUpdate{}},
 		},
 		"SetAsDefaultFails": {
 			client: &fake.MockQualityGatesClient{
@@ -521,26 +320,7 @@ func TestUpdate(t *testing.T) {
 					return nil, errors.New("set default error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(true),
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{Name: "test-gate", Default: new(true)})),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.New("set default error"), errDefaultQualityGate),
@@ -553,15 +333,10 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update()", tc.want.o, got)
 		})
 	}
 }
@@ -579,13 +354,8 @@ func TestUpdateAiCodeAssurance(t *testing.T) {
 		want     *sonar.QualitygatesSetAiCodeAssuranceOptions
 		wantErr  error
 	}{
-		"UnsetIsUnmanaged": {
-			observed: true,
-		},
-		"AlreadyUpToDate": {
-			desired:  new(true),
-			observed: true,
-		},
+		"UnsetIsUnmanaged": {observed: true},
+		"AlreadyUpToDate":  {desired: new(true), observed: true},
 		"Qualify": {
 			desired: new(true),
 			want:    &sonar.QualitygatesSetAiCodeAssuranceOptions{GateName: "external-gate", AiCodeAssurance: true},
@@ -639,13 +409,8 @@ func TestUpdateAiCodeAssurance(t *testing.T) {
 
 			_, err := e.Update(context.Background(), qg)
 
-			if diff := cmp.Diff(tc.wantErr, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("SetAiCodeAssurance() options mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.wantErr, err)
+			controllertest.CheckDiff(t, "SetAiCodeAssurance() options", tc.want, got)
 		})
 	}
 }
@@ -654,11 +419,6 @@ func TestUpdateAiCodeAssurance(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -666,24 +426,13 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"EmptyExternalNameDoesNothing": {
 			client: &fake.MockQualityGatesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityGate{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-gate",
-						Annotations: map[string]string{},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:     newQualityGate(v1alpha1.QualityGateParameters{}),
+			want:   want{o: managed.ExternalDelete{}},
 		},
 		"SuccessfulDelete": {
 			client: &fake.MockQualityGatesClient{
@@ -696,24 +445,18 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "k8s-resource-name", // different from external name to test the fix
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qg, "my-sonar-gate") // this should be used for deletion
+			mg: func() *v1alpha1.QualityGate {
+				qg := &v1alpha1.QualityGate{
+					ObjectMeta: metav1.ObjectMeta{
+						Name:        "k8s-resource-name", // different from external name to test the fix
+						Annotations: map[string]string{},
+					},
+				}
+				meta.SetExternalName(qg, "my-sonar-gate") // this should be used for deletion
 
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+				return qg
+			}(),
+			want: want{o: managed.ExternalDelete{}},
 		},
 		"DeleteFails": {
 			client: &fake.MockQualityGatesClient{
@@ -721,24 +464,8 @@ func TestDelete(t *testing.T) {
 					return nil, errors.New("delete error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: errors.Wrap(errors.New("delete error"), errDeleteQualityGate),
-			},
+			mg:   controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{})),
+			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errors.New("delete error"), errDeleteQualityGate)},
 		},
 	}
 
@@ -747,15 +474,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Delete() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete()", tc.want.o, got)
 		})
 	}
 }
@@ -767,19 +489,13 @@ func TestCreateSetsExternalNameToSonarQubeName(t *testing.T) {
 
 	client := &fake.MockQualityGatesClient{
 		CreateFn: func(opt *sonar.QualitygatesCreateOptions) (*sonar.QualitygatesCreate, *http.Response, error) {
-			return &sonar.QualitygatesCreate{
-				Name: "ActualSonarQubeName",
-			}, nil, nil
+			return &sonar.QualitygatesCreate{Name: "ActualSonarQubeName"}, nil, nil
 		},
 	}
 
 	qg := &v1alpha1.QualityGate{
 		ObjectMeta: metav1.ObjectMeta{Name: "k8s-resource-name"},
-		Spec: v1alpha1.QualityGateSpec{
-			ForProvider: v1alpha1.QualityGateParameters{
-				Name: "ActualSonarQubeName",
-			},
-		},
+		Spec:       v1alpha1.QualityGateSpec{ForProvider: v1alpha1.QualityGateParameters{Name: "ActualSonarQubeName"}},
 	}
 
 	e := &external{qualityGatesClient: client}
@@ -794,19 +510,6 @@ func TestCreateSetsExternalNameToSonarQubeName(t *testing.T) {
 	if externalName != "ActualSonarQubeName" {
 		t.Errorf("Expected external name 'ActualSonarQubeName', got '%s'", externalName)
 	}
-}
-
-// errComparer compares errors by their message.
-func errComparer(a, b error) bool {
-	if a == nil && b == nil {
-		return true
-	}
-
-	if a == nil || b == nil {
-		return false
-	}
-
-	return a.Error() == b.Error()
 }
 
 // TestObserveLateInitializesConditionIds tests Observe late initializes
@@ -830,22 +533,14 @@ func TestObserveLateInitializesConditionIds(t *testing.T) {
 		},
 	}
 
-	qg := &v1alpha1.QualityGate{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        "test-gate",
-			Annotations: map[string]string{},
+	qg := newQualityGate(v1alpha1.QualityGateParameters{
+		Name:    "test-gate",
+		Default: new(false),
+		Conditions: []v1alpha1.QualityGateConditionParameters{
+			{Metric: "coverage", Error: "80", Op: new("LT")}, // no ID
+			{Metric: "bugs", Error: "0", Op: new("GT")},      // no ID
 		},
-		Spec: v1alpha1.QualityGateSpec{
-			ForProvider: v1alpha1.QualityGateParameters{
-				Name:    "test-gate",
-				Default: new(false),
-				Conditions: []v1alpha1.QualityGateConditionParameters{
-					{Metric: "coverage", Error: "80", Op: new("LT")}, // no ID
-					{Metric: "bugs", Error: "0", Op: new("GT")},      // no ID
-				},
-			},
-		},
-	}
+	})
 	meta.SetExternalName(qg, "test-gate")
 
 	e := &external{qualityGatesClient: client}
@@ -903,21 +598,13 @@ func TestObserveWithExistingConditionIds(t *testing.T) {
 		},
 	}
 
-	qg := &v1alpha1.QualityGate{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        "test-gate",
-			Annotations: map[string]string{},
+	qg := newQualityGate(v1alpha1.QualityGateParameters{
+		Name:    "test-gate",
+		Default: new(false),
+		Conditions: []v1alpha1.QualityGateConditionParameters{
+			{Id: new("cond-id-123"), Metric: "coverage", Error: "80", Op: new("LT")}, // already has ID
 		},
-		Spec: v1alpha1.QualityGateSpec{
-			ForProvider: v1alpha1.QualityGateParameters{
-				Name:    "test-gate",
-				Default: new(false),
-				Conditions: []v1alpha1.QualityGateConditionParameters{
-					{Id: new("cond-id-123"), Metric: "coverage", Error: "80", Op: new("LT")}, // already has ID
-				},
-			},
-		},
-	}
+	})
 	meta.SetExternalName(qg, "test-gate")
 
 	e := &external{qualityGatesClient: client}
@@ -964,21 +651,13 @@ func TestObserveWithStaleConditionId(t *testing.T) {
 		},
 	}
 
-	qg := &v1alpha1.QualityGate{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:        "test-gate",
-			Annotations: map[string]string{},
+	qg := newQualityGate(v1alpha1.QualityGateParameters{
+		Name:    "test-gate",
+		Default: new(false),
+		Conditions: []v1alpha1.QualityGateConditionParameters{
+			{Id: new("old-stale-id"), Metric: "coverage", Error: "80", Op: new("LT")}, // stale ID
 		},
-		Spec: v1alpha1.QualityGateSpec{
-			ForProvider: v1alpha1.QualityGateParameters{
-				Name:    "test-gate",
-				Default: new(false),
-				Conditions: []v1alpha1.QualityGateConditionParameters{
-					{Id: new("old-stale-id"), Metric: "coverage", Error: "80", Op: new("LT")}, // stale ID
-				},
-			},
-		},
-	}
+	})
 	meta.SetExternalName(qg, "test-gate")
 
 	e := &external{qualityGatesClient: client}
@@ -1010,11 +689,6 @@ func TestObserveWithStaleConditionId(t *testing.T) {
 func TestUpdateWithConditions(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -1022,7 +696,7 @@ func TestUpdateWithConditions(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"UpdateWithNewCondition": {
@@ -1036,32 +710,11 @@ func TestUpdateWithConditions(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name: "test-gate",
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Metric: "coverage", Error: "80", Op: new("LT")},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: nil,
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:       "test-gate",
+				Conditions: []v1alpha1.QualityGateConditionParameters{{Metric: "coverage", Error: "80", Op: new("LT")}},
+			})),
+			want: want{o: managed.ExternalUpdate{}},
 		},
 		"UpdateDeletesOrphanedCondition": {
 			client: &fake.MockQualityGatesClient{
@@ -1073,37 +726,23 @@ func TestUpdateWithConditions(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
+			mg: controllertest.WithExternalName("test-gate", &v1alpha1.QualityGate{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-gate", Annotations: map[string]string{}},
+				Spec: v1alpha1.QualityGateSpec{
+					ForProvider: v1alpha1.QualityGateParameters{
+						Name:       "test-gate",
+						Conditions: []v1alpha1.QualityGateConditionParameters{},
+					},
+				},
+				Status: v1alpha1.QualityGateStatus{
+					AtProvider: v1alpha1.QualityGateObservation{
+						Conditions: []v1alpha1.QualityGateConditionObservation{
+							{ID: "orphan-id", Metric: "coverage", Error: "80"},
 						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:       "test-gate",
-								Conditions: []v1alpha1.QualityGateConditionParameters{},
-							},
-						},
-						Status: v1alpha1.QualityGateStatus{
-							AtProvider: v1alpha1.QualityGateObservation{
-								Conditions: []v1alpha1.QualityGateConditionObservation{
-									{ID: "orphan-id", Metric: "coverage", Error: "80"},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: nil,
-			},
+					},
+				},
+			}),
+			want: want{o: managed.ExternalUpdate{}},
 		},
 		"UpdateConditionError": {
 			client: &fake.MockQualityGatesClient{
@@ -1111,35 +750,24 @@ func TestUpdateWithConditions(t *testing.T) {
 					return nil, errors.New("update error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
+			mg: controllertest.WithExternalName("test-gate", &v1alpha1.QualityGate{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-gate", Annotations: map[string]string{}},
+				Spec: v1alpha1.QualityGateSpec{
+					ForProvider: v1alpha1.QualityGateParameters{
+						Name: "test-gate",
+						Conditions: []v1alpha1.QualityGateConditionParameters{
+							{Id: new("existing-id"), Metric: "coverage", Error: "90", Op: new("LT")},
 						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name: "test-gate",
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Id: new("existing-id"), Metric: "coverage", Error: "90", Op: new("LT")},
-								},
-							},
+					},
+				},
+				Status: v1alpha1.QualityGateStatus{
+					AtProvider: v1alpha1.QualityGateObservation{
+						Conditions: []v1alpha1.QualityGateConditionObservation{
+							{ID: "existing-id", Metric: "coverage", Error: "80", Op: "LT"},
 						},
-						Status: v1alpha1.QualityGateStatus{
-							AtProvider: v1alpha1.QualityGateObservation{
-								Conditions: []v1alpha1.QualityGateConditionObservation{
-									{ID: "existing-id", Metric: "coverage", Error: "80", Op: "LT"},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+					},
+				},
+			}),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.Wrapf(errors.New("update error"), "cannot update SonarQube Quality Gate Condition with ID %s", "existing-id"), "cannot sync Quality Gate Conditions"),
@@ -1151,28 +779,10 @@ func TestUpdateWithConditions(t *testing.T) {
 					return nil, nil, errors.New("create error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name: "test-gate",
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Metric: "coverage", Error: "80"},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:       "test-gate",
+				Conditions: []v1alpha1.QualityGateConditionParameters{{Metric: "coverage", Error: "80"}},
+			})),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.Wrapf(errors.New("create error"), "cannot create SonarQube Quality Gate Condition for Quality Gate %s", "test-gate"), "cannot sync Quality Gate Conditions"),
@@ -1184,33 +794,22 @@ func TestUpdateWithConditions(t *testing.T) {
 					return nil, errors.New("delete error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
+			mg: controllertest.WithExternalName("test-gate", &v1alpha1.QualityGate{
+				ObjectMeta: metav1.ObjectMeta{Name: "test-gate", Annotations: map[string]string{}},
+				Spec: v1alpha1.QualityGateSpec{
+					ForProvider: v1alpha1.QualityGateParameters{
+						Name:       "test-gate",
+						Conditions: []v1alpha1.QualityGateConditionParameters{},
+					},
+				},
+				Status: v1alpha1.QualityGateStatus{
+					AtProvider: v1alpha1.QualityGateObservation{
+						Conditions: []v1alpha1.QualityGateConditionObservation{
+							{ID: "orphan-id", Metric: "coverage", Error: "80"},
 						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:       "test-gate",
-								Conditions: []v1alpha1.QualityGateConditionParameters{},
-							},
-						},
-						Status: v1alpha1.QualityGateStatus{
-							AtProvider: v1alpha1.QualityGateObservation{
-								Conditions: []v1alpha1.QualityGateConditionObservation{
-									{ID: "orphan-id", Metric: "coverage", Error: "80"},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+					},
+				},
+			}),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.Wrapf(errors.New("delete error"), "cannot delete SonarQube Quality Gate Condition with ID %s", "orphan-id"), "cannot sync Quality Gate Conditions"),
@@ -1223,15 +822,10 @@ func TestUpdateWithConditions(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update()", tc.want.o, got)
 			// Note: Late-initialization happens in Observe, not Update
 		})
 	}
@@ -1241,11 +835,6 @@ func TestUpdateWithConditions(t *testing.T) {
 func TestObserveWithConditions(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityGate
-	}
-
 	type want struct {
 		o   managed.ExternalObservation
 		err error
@@ -1253,7 +842,7 @@ func TestObserveWithConditions(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockQualityGatesClient
-		args   args
+		mg     *v1alpha1.QualityGate
 		want   want
 	}{
 		"ConditionsUpToDate": {
@@ -1264,43 +853,24 @@ func TestObserveWithConditions(t *testing.T) {
 						CaycStatus: "compliant",
 						IsBuiltIn:  false,
 						IsDefault:  false,
-						Conditions: []sonar.QualityGateCondition{
-							{ID: "1", Metric: "coverage", Error: "80", Op: "LT"},
-						},
-						Actions: sonar.QualityGateActions{},
+						Conditions: []sonar.QualityGateCondition{{ID: "1", Metric: "coverage", Error: "80", Op: "LT"}},
+						Actions:    sonar.QualityGateActions{},
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(false),
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Id: new("1"), Metric: "coverage", Error: "80", Op: new("LT")},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:    "test-gate",
+				Default: new(false),
+				Conditions: []v1alpha1.QualityGateConditionParameters{
+					{Id: new("1"), Metric: "coverage", Error: "80", Op: new("LT")},
+				},
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        true,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"ConditionsNotUpToDate": {
@@ -1311,43 +881,24 @@ func TestObserveWithConditions(t *testing.T) {
 						CaycStatus: "compliant",
 						IsBuiltIn:  false,
 						IsDefault:  false,
-						Conditions: []sonar.QualityGateCondition{
-							{ID: "1", Metric: "coverage", Error: "80", Op: "LT"},
-						},
-						Actions: sonar.QualityGateActions{},
+						Conditions: []sonar.QualityGateCondition{{ID: "1", Metric: "coverage", Error: "80", Op: "LT"}},
+						Actions:    sonar.QualityGateActions{},
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(false),
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Id: new("1"), Metric: "coverage", Error: "90", Op: new("LT")},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:    "test-gate",
+				Default: new(false),
+				Conditions: []v1alpha1.QualityGateConditionParameters{
+					{Id: new("1"), Metric: "coverage", Error: "90", Op: new("LT")},
+				},
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        false,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"OrphanedConditionNotUpToDate": {
@@ -1365,34 +916,17 @@ func TestObserveWithConditions(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:       "test-gate",
-								Default:    new(false),
-								Conditions: []v1alpha1.QualityGateConditionParameters{},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:       "test-gate",
+				Default:    new(false),
+				Conditions: []v1alpha1.QualityGateConditionParameters{},
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        false,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"NewConditionNotUpToDate": {
@@ -1408,36 +942,17 @@ func TestObserveWithConditions(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityGate {
-					qg := &v1alpha1.QualityGate{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-gate",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityGateSpec{
-							ForProvider: v1alpha1.QualityGateParameters{
-								Name:    "test-gate",
-								Default: new(false),
-								Conditions: []v1alpha1.QualityGateConditionParameters{
-									{Metric: "coverage", Error: "80"},
-								},
-							},
-						},
-					}
-					meta.SetExternalName(qg, "test-gate")
-
-					return qg
-				}(),
-			},
+			mg: controllertest.WithExternalName("test-gate", newQualityGate(v1alpha1.QualityGateParameters{
+				Name:       "test-gate",
+				Default:    new(false),
+				Conditions: []v1alpha1.QualityGateConditionParameters{{Metric: "coverage", Error: "80"}},
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        false,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 	}
@@ -1447,15 +962,10 @@ func TestObserveWithConditions(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityGatesClient: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Observe() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe()", tc.want.o, got)
 		})
 	}
 }

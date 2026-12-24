@@ -25,7 +25,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -69,11 +68,6 @@ func withRenewalDays(t *v1alpha1.UserToken, days int64) *v1alpha1.UserToken {
 func TestObserve(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.UserToken
-	}
-
 	type want struct {
 		o   managed.ExternalObservation
 		err error
@@ -81,12 +75,12 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockUserTokensClient
-		args   args
+		mg     *v1alpha1.UserToken
 		want   want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			client: &fake.MockUserTokensClient{},
-			args:   args{ctx: context.Background(), mg: newToken(testTokenName, "")},
+			mg:     newToken(testTokenName, ""),
 			want:   want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"SearchAPIError": {
@@ -95,11 +89,8 @@ func TestObserve(t *testing.T) {
 					return nil, nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
-			want: want{
-				o:   managed.ExternalObservation{},
-				err: errors.Wrap(errBoom, errObserveToken),
-			},
+			mg:   newToken(testTokenName, testTokenName),
+			want: want{o: managed.ExternalObservation{}, err: errors.Wrap(errBoom, errObserveToken)},
 		},
 		"TokenNotFoundReturnsNotExists": {
 			client: &fake.MockUserTokensClient{
@@ -109,21 +100,19 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
+			mg:   newToken(testTokenName, testTokenName),
 			want: want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"TokenFoundUpToDate": {
 			client: &fake.MockUserTokensClient{
 				SearchFn: func(_ *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 					return &sonar.UserTokensSearch{
-						Login: "admin",
-						UserTokens: []sonar.UserToken{
-							{Name: testTokenName, Type: sonar.TokenTypeUserToken},
-						},
+						Login:      "admin",
+						UserTokens: []sonar.UserToken{{Name: testTokenName, Type: sonar.TokenTypeUserToken}},
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
+			mg: newToken(testTokenName, testTokenName),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:    true,
@@ -139,15 +128,10 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Observe() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe()", tc.want.o, got)
 		})
 	}
 }
@@ -158,9 +142,7 @@ func TestObserveRenewalTriggered(t *testing.T) {
 
 	expiredSearch := func(_ *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 		return &sonar.UserTokensSearch{
-			UserTokens: []sonar.UserToken{
-				{Name: testTokenName, Type: sonar.TokenTypeUserToken, IsExpired: true},
-			},
+			UserTokens: []sonar.UserToken{{Name: testTokenName, Type: sonar.TokenTypeUserToken, IsExpired: true}},
 		}, controllertest.Response(http.StatusOK), nil
 	}
 
@@ -172,10 +154,7 @@ func TestObserveRenewalTriggered(t *testing.T) {
 			mg:   withRenewalDays(newToken(testTokenName, testTokenName), 30),
 			want: false,
 		},
-		"ExpiredWithoutRenewalPeriodIsUpToDate": {
-			mg:   newToken(testTokenName, testTokenName),
-			want: true,
-		},
+		"ExpiredWithoutRenewalPeriodIsUpToDate": {mg: newToken(testTokenName, testTokenName), want: true},
 	}
 
 	for name, tc := range cases {
@@ -200,11 +179,6 @@ func TestObserveRenewalTriggered(t *testing.T) {
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.UserToken
-	}
-
 	type want struct {
 		o            managed.ExternalCreation
 		err          error
@@ -213,7 +187,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockUserTokensClient
-		args   args
+		mg     *v1alpha1.UserToken
 		want   want
 	}{
 		"GenerateAPIError": {
@@ -222,11 +196,8 @@ func TestCreate(t *testing.T) {
 					return nil, nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, "")},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: errors.Wrap(errBoom, errCreateToken),
-			},
+			mg:   newToken(testTokenName, ""),
+			want: want{o: managed.ExternalCreation{}, err: errors.Wrap(errBoom, errCreateToken)},
 		},
 		"SuccessSetsExternalNameAndTokenSecret": {
 			client: &fake.MockUserTokensClient{
@@ -237,7 +208,7 @@ func TestCreate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, "")},
+			mg: newToken(testTokenName, ""),
 			want: want{
 				o: managed.ExternalCreation{
 					ConnectionDetails: managed.ConnectionDetails{
@@ -254,18 +225,13 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Create() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create()", tc.want.o, got)
 
 			if tc.want.externalName != "" {
-				tok := tc.args.mg
+				tok := tc.mg
 				if got := meta.GetExternalName(tok); got != tc.want.externalName {
 					t.Errorf("Create() external name = %q, want %q", got, tc.want.externalName)
 				}
@@ -278,11 +244,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.UserToken
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -290,16 +251,13 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockUserTokensClient
-		args   args
+		mg     *v1alpha1.UserToken
 		want   want
 	}{
 		"EmptyExternalNameReturnsError": {
 			client: &fake.MockUserTokensClient{},
-			args:   args{ctx: context.Background(), mg: newToken(testTokenName, "")},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.New("cannot renew UserToken without external name"),
-			},
+			mg:     newToken(testTokenName, ""),
+			want:   want{o: managed.ExternalUpdate{}, err: errors.New("cannot renew UserToken without external name")},
 		},
 		"RevokeAPIError": {
 			client: &fake.MockUserTokensClient{
@@ -307,11 +265,8 @@ func TestUpdate(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Wrap(errBoom, errRenewToken),
-			},
+			mg:   newToken(testTokenName, testTokenName),
+			want: want{o: managed.ExternalUpdate{}, err: errors.Wrap(errBoom, errRenewToken)},
 		},
 		"GenerateAPIErrorAfterRevoke": {
 			client: &fake.MockUserTokensClient{
@@ -322,14 +277,8 @@ func TestUpdate(t *testing.T) {
 					return nil, nil, errBoom
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  withRenewalDays(newToken(testTokenName, testTokenName), 30),
-			},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: errors.Wrap(errBoom, errRegenerateToken),
-			},
+			mg:   withRenewalDays(newToken(testTokenName, testTokenName), 30),
+			want: want{o: managed.ExternalUpdate{}, err: errors.Wrap(errBoom, errRegenerateToken)},
 		},
 		"SuccessReturnsNewTokenInConnectionDetails": {
 			client: &fake.MockUserTokensClient{
@@ -343,10 +292,7 @@ func TestUpdate(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  withRenewalDays(newToken(testTokenName, testTokenName), 30),
-			},
+			mg: withRenewalDays(newToken(testTokenName, testTokenName), 30),
 			want: want{
 				o: managed.ExternalUpdate{
 					ConnectionDetails: managed.ConnectionDetails{
@@ -362,15 +308,10 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update()", tc.want.o, got)
 		})
 	}
 }
@@ -379,11 +320,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.UserToken
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -391,13 +327,13 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockUserTokensClient
-		args   args
+		mg     *v1alpha1.UserToken
 		want   want
 	}{
 		"EmptyExternalNameIsNoOp": {
 			client: &fake.MockUserTokensClient{},
-			args:   args{ctx: context.Background(), mg: newToken(testTokenName, "")},
-			want:   want{o: managed.ExternalDelete{}, err: nil},
+			mg:     newToken(testTokenName, ""),
+			want:   want{o: managed.ExternalDelete{}},
 		},
 		"RevokeAPIError": {
 			client: &fake.MockUserTokensClient{
@@ -405,11 +341,8 @@ func TestDelete(t *testing.T) {
 					return nil, errBoom
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: errors.Wrap(errBoom, errDeleteToken),
-			},
+			mg:   newToken(testTokenName, testTokenName),
+			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errBoom, errDeleteToken)},
 		},
 		"Success": {
 			client: &fake.MockUserTokensClient{
@@ -417,8 +350,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newToken(testTokenName, testTokenName)},
-			want: want{o: managed.ExternalDelete{}, err: nil},
+			mg:   newToken(testTokenName, testTokenName),
+			want: want{o: managed.ExternalDelete{}},
 		},
 	}
 
@@ -427,15 +360,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Delete() error -want +got:\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() -want +got:\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete()", tc.want.o, got)
 		})
 	}
 }
@@ -513,12 +441,7 @@ func TestObserveProactiveRenewal(t *testing.T) {
 	proactiveSearch := func(_ *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 		return &sonar.UserTokensSearch{
 			UserTokens: []sonar.UserToken{
-				{
-					Name:           testTokenName,
-					Type:           sonar.TokenTypeUserToken,
-					ExpirationDate: expirationDate,
-					IsExpired:      false,
-				},
+				{Name: testTokenName, Type: sonar.TokenTypeUserToken, ExpirationDate: expirationDate, IsExpired: false},
 			},
 		}, controllertest.Response(http.StatusOK), nil
 	}
@@ -554,11 +477,7 @@ func TestObserveComputesRenewAt(t *testing.T) {
 		SearchFn: func(_ *sonar.UserTokensSearchOptions) (*sonar.UserTokensSearch, *http.Response, error) {
 			return &sonar.UserTokensSearch{
 				UserTokens: []sonar.UserToken{
-					{
-						Name:           testTokenName,
-						Type:           sonar.TokenTypeUserToken,
-						ExpirationDate: expirationDate,
-					},
+					{Name: testTokenName, Type: sonar.TokenTypeUserToken, ExpirationDate: expirationDate},
 				},
 			}, controllertest.Response(http.StatusOK), nil
 		},

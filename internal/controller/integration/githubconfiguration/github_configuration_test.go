@@ -329,9 +329,7 @@ func TestObserve(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.wantObservation, got); diff != "" {
-				t.Errorf("Observe() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.wantObservation, got)
 
 			if externalName := meta.GetExternalName(tc.mg); externalName != tc.wantExternalName {
 				t.Errorf("Observe() external name = %q, want %q", externalName, tc.wantExternalName)
@@ -451,9 +449,7 @@ func TestCreate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.wantCreation, got); diff != "" {
-				t.Errorf("Create() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.wantCreation, got)
 
 			if externalName := meta.GetExternalName(configuration); externalName != tc.wantExternalName {
 				t.Errorf("Create() external name = %q, want %q", externalName, tc.wantExternalName)
@@ -532,9 +528,7 @@ func TestUpdate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.wantUpdate, got); diff != "" {
-				t.Errorf("Update() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.wantUpdate, got)
 		})
 	}
 }
@@ -548,10 +542,7 @@ func TestDelete(t *testing.T) {
 		externalName  string
 		wantErrSubstr string
 	}{
-		"MissingExternalNameIsNoOp": {
-			client:       &fake.MockGitHubConfigurationsClient{},
-			externalName: "",
-		},
+		"MissingExternalNameIsNoOp": {client: &fake.MockGitHubConfigurationsClient{}, externalName: ""},
 		"Success": {
 			client: &fake.MockGitHubConfigurationsClient{
 				DeleteGithubConfigurationFn: func(id string) (*http.Response, error) {
