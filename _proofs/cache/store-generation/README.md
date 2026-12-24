@@ -1,8 +1,8 @@
 # A value read before an invalidation is never stored after it
 
 **Status:** PROVED
-**Code:** `internal/clients/common/cache/store.go:118-160` (`ttlStore.Get`, `Set`,
-`Invalidate`)
+**Code:** `internal/clients/common/cache/store.go:119-169` (`ttlStore.Get`, `Set`,
+`SetFor`, `Invalidate`)
 
 ## Statement
 
@@ -13,6 +13,7 @@ effect between that `Get` and the `Set`.
 
 ## Proof
 
+`Set` calls `SetFor` with the TTL of the store, so both are written `Set` below.
 All three operations hold `s.mu`, `Get` in read mode and the others in write
 mode, so they are linearizable and the history can be read as a sequence.
 

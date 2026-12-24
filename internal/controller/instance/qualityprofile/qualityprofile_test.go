@@ -29,6 +29,9 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache/cachetest"
 	"github.com/crossplane/provider-sonarqube/internal/clients/instance"
 	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
@@ -996,4 +999,74 @@ func TestController(t *testing.T) {
 	t.Parallel()
 
 	controllertest.Run[*external](t, newController(), SetupGated)
+}
+
+// TestObserveCachesRules tests that the rules of an unchanged profile are
+// fetched once, and that every observation gets its own copy of them.
+func TestObserveCachesRules(t *testing.T) {
+	t.Parallel()
+
+	const key = "profile"
+
+	searches := 0
+	client := &external{
+		cache: cachetest.NewScoped(t),
+		qualityProfilesClient: &fake.MockQualityProfilesClient{
+			ShowFn: func(*sonar.QualityprofilesShowOptions) (*sonar.QualityprofilesShow, *http.Response, error) {
+				resp := controllertest.Response(http.StatusOK)
+				resp.Header = http.Header{"Date": {"Thu, 01 Jan 2026 13:00:00 GMT"}}
+
+				return &sonar.QualityprofilesShow{Profile: sonar.QualityprofilesShownProfile{Key: key, RulesUpdatedAt: "2026-01-01T12:00:00+0000", ActiveRuleCount: 1}}, resp, nil
+			},
+		},
+		rulesClient: &fake.MockRulesClient{
+			SearchFn: func(*sonar.RulesSearchOptions) (*sonar.RulesSearch, *http.Response, error) {
+				searches++
+
+				return &sonar.RulesSearch{
+					Rules:   []sonar.RulesDetails{{Key: "java:S1000"}},
+					Actives: map[string][]sonar.RulesActivation{"java:S1000": {{QProfile: key, Params: []sonar.RulesParamKV{{Key: "max", Value: "5"}}}}},
+					Paging:  sonar.Paging{Total: 1},
+				}, controllertest.Response(http.StatusOK), nil
+			},
+		},
+	}
+
+	for range 2 {
+		profile := &v1alpha1.QualityProfile{}
+		meta.SetExternalName(profile, key)
+
+		_, err := client.Observe(context.Background(), profile)
+		if err != nil {
+			t.Fatalf("Observe() error = %v", err)
+		}
+
+		rules := profile.Status.AtProvider.Rules
+		if len(rules) != 1 || rules[0].Parameters["max"] != "5" {
+			t.Fatalf("Observe() rules = %v, want java:S1000 with max=5", rules)
+		}
+
+		rules[0].Parameters["max"] = "changed"
+	}
+
+	if searches != 1 {
+		t.Errorf("Observe() searched the rules %d times, want 1", searches)
+	}
+}
+
+// TestNewExternalBindsCache tests that the cache is confined to the connection
+// of the external client.
+func TestNewExternalBindsCache(t *testing.T) {
+	t.Parallel()
+
+	config := common.Config{BaseURL: "http://localhost:9000", AuthType: common.PersonalAccessToken, Token: "token"}
+
+	ext, ok := newController().NewExternal(nil, config).(*external)
+	if !ok {
+		t.Fatal("NewExternal() did not return an *external")
+	}
+
+	if ext.cache.Store == nil || ext.cache.Scope != cache.ScopeFromConfig(config) {
+		t.Errorf("NewExternal() cache = %v, want the default store bound to the connection", ext.cache)
+	}
 }

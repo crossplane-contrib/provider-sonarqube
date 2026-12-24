@@ -27,6 +27,7 @@ import (
 
 	"github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
 	"github.com/crossplane/provider-sonarqube/internal/clients/common"
+	"github.com/crossplane/provider-sonarqube/internal/clients/common/cache"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
 
@@ -58,7 +59,7 @@ type RulesClient interface {
 func NewRulesClient(clientConfig common.Config) RulesClient {
 	newClient := common.NewClient(clientConfig)
 
-	return newClient.Rules
+	return NewCachedRulesClient(newClient.Rules, cache.ForConfig(clientConfig))
 }
 
 // GenerateQualityProfileRulesSearchOption generates SonarQube RulesSearchOption
