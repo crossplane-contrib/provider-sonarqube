@@ -24,7 +24,6 @@ import (
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -46,27 +45,17 @@ const (
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
 
-// errComparer compares error messages for testing.
-func errComparer(a, b error) bool {
-	if a == nil && b == nil {
-		return true
+// newNewCodePeriod returns a NewCodePeriod with the given parameters.
+func newNewCodePeriod(params v1alpha1.NewCodePeriodParameters) *v1alpha1.NewCodePeriod {
+	return &v1alpha1.NewCodePeriod{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
+		Spec:       v1alpha1.NewCodePeriodSpec{ForProvider: params},
 	}
-
-	if a == nil || b == nil {
-		return false
-	}
-
-	return a.Error() == b.Error()
 }
 
 // TestObserve tests the Observe method.
 func TestObserve(t *testing.T) {
 	t.Parallel()
-
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.NewCodePeriod
-	}
 
 	type want struct {
 		o          managed.ExternalObservation
@@ -76,30 +65,21 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockNewCodePeriodsClient
-		args   args
+		mg     *v1alpha1.NewCodePeriod
 		want   want
 	}{
 		"DeletingReturnsNotExists": {
 			client: &fake.MockNewCodePeriodsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:              "test-new-code-period",
-						DeletionTimestamp: &metav1.Time{Time: time.Now()},
-					},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
+			mg: &v1alpha1.NewCodePeriod{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:              "test-new-code-period",
+					DeletionTimestamp: &metav1.Time{Time: time.Now()},
+				},
+				Spec: v1alpha1.NewCodePeriodSpec{
+					ForProvider: v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")},
 				},
 			},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			want: want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowCallFails": {
 			client: &fake.MockNewCodePeriodsClient{
@@ -107,20 +87,7 @@ func TestObserve(t *testing.T) {
 					return nil, nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-new-code-period",
-					},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
 				o:   managed.ExternalObservation{},
 				err: errors.Wrap(errors.New("api error"), "failed to get instance new code period"),
@@ -137,26 +104,9 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-new-code-period",
-					},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
-				o: managed.ExternalObservation{
-					ResourceExists:   true,
-					ResourceUpToDate: true,
-				},
-				err: nil,
+				o: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true},
 				atProvider: &v1alpha1.NewCodePeriodObservation{
 					Type:      "NUMBER_OF_DAYS",
 					Value:     "30",
@@ -176,26 +126,9 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-new-code-period",
-					},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
-				o: managed.ExternalObservation{
-					ResourceExists:   true,
-					ResourceUpToDate: false,
-				},
-				err: nil,
+				o: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false},
 				atProvider: &v1alpha1.NewCodePeriodObservation{
 					Type:      "NUMBER_OF_DAYS",
 					Value:     "60",
@@ -215,25 +148,9 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-new-code-period",
-					},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type: "PREVIOUS_VERSION",
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "PREVIOUS_VERSION"}),
 			want: want{
-				o: managed.ExternalObservation{
-					ResourceExists:   true,
-					ResourceUpToDate: true,
-				},
-				err: nil,
+				o: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true},
 				atProvider: &v1alpha1.NewCodePeriodObservation{
 					Type:      "PREVIOUS_VERSION",
 					Value:     "",
@@ -249,22 +166,15 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{newCodePeriodsClient: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Observe() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe()", tc.want.o, got)
 
 			if tc.want.atProvider != nil {
-				ncp := tc.args.mg
+				ncp := tc.mg
 
-				if diff := cmp.Diff(*tc.want.atProvider, ncp.Status.AtProvider); diff != "" {
-					t.Errorf("Observe() AtProvider mismatch (-want +got):\n%s", diff)
-				}
+				controllertest.CheckDiff(t, "Observe() AtProvider", *tc.want.atProvider, ncp.Status.AtProvider)
 			}
 		})
 	}
@@ -274,11 +184,6 @@ func TestObserve(t *testing.T) {
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.NewCodePeriod
-	}
-
 	type want struct {
 		o   managed.ExternalCreation
 		err error
@@ -286,7 +191,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockNewCodePeriodsClient
-		args   args
+		mg     *v1alpha1.NewCodePeriod
 		want   want
 	}{
 		"SetFails": {
@@ -295,18 +200,7 @@ func TestCreate(t *testing.T) {
 					return nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
 				o:   managed.ExternalCreation{},
 				err: errors.Wrap(errors.New("api error"), "failed to set instance new code period"),
@@ -334,22 +228,8 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			mg:   newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
+			want: want{o: managed.ExternalCreation{}},
 		},
 	}
 
@@ -358,15 +238,10 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{newCodePeriodsClient: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Create() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create()", tc.want.o, got)
 		})
 	}
 }
@@ -375,11 +250,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.NewCodePeriod
-	}
-
 	type want struct {
 		o   managed.ExternalUpdate
 		err error
@@ -387,7 +257,7 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockNewCodePeriodsClient
-		args   args
+		mg     *v1alpha1.NewCodePeriod
 		want   want
 	}{
 		"SetFails": {
@@ -396,18 +266,7 @@ func TestUpdate(t *testing.T) {
 					return nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
 				o:   managed.ExternalUpdate{},
 				err: errors.Wrap(errors.New("api error"), "failed to update instance new code period"),
@@ -435,22 +294,8 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalUpdate{},
-				err: nil,
-			},
+			mg:   newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
+			want: want{o: managed.ExternalUpdate{}},
 		},
 	}
 
@@ -459,15 +304,10 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{newCodePeriodsClient: tc.client}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
+			controllertest.CheckDiff(t, "Update()", tc.want.o, got)
 		})
 	}
 }
@@ -476,11 +316,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.NewCodePeriod
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -488,7 +323,7 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockNewCodePeriodsClient
-		args   args
+		mg     *v1alpha1.NewCodePeriod
 		want   want
 	}{
 		"UnsetFails": {
@@ -497,18 +332,7 @@ func TestDelete(t *testing.T) {
 					return nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
+			mg: newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
 			want: want{
 				o:   managed.ExternalDelete{},
 				err: errors.Wrap(errors.New("api error"), "failed to unset instance new code period"),
@@ -528,22 +352,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.NewCodePeriod{
-					ObjectMeta: metav1.ObjectMeta{Name: "test-new-code-period"},
-					Spec: v1alpha1.NewCodePeriodSpec{
-						ForProvider: v1alpha1.NewCodePeriodParameters{
-							Type:  "NUMBER_OF_DAYS",
-							Value: new("30"),
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:   newNewCodePeriod(v1alpha1.NewCodePeriodParameters{Type: "NUMBER_OF_DAYS", Value: new("30")}),
+			want: want{o: managed.ExternalDelete{}},
 		},
 	}
 
@@ -552,15 +362,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{newCodePeriodsClient: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Delete() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete()", tc.want.o, got)
 		})
 	}
 }

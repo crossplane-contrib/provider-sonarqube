@@ -256,9 +256,7 @@ func TestObserve(t *testing.T) {
 				t.Fatalf("Observe() error mismatch (-want +got):\n%s", diff)
 			}
 
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 		})
 	}
 }
@@ -290,9 +288,7 @@ func TestObserveSetsStatus(t *testing.T) {
 		Projects: []string{"proj-a"},
 	}
 
-	if diff := cmp.Diff(want, mg.Status.AtProvider); diff != "" {
-		t.Errorf("Observe() status mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Observe() status", want, mg.Status.AtProvider)
 
 	if got := mg.GetCondition(xpv1.TypeReady); got.Reason != xpv1.ReasonAvailable {
 		t.Errorf("Observe() Ready reason = %q, want %q", got.Reason, xpv1.ReasonAvailable)
@@ -356,9 +352,7 @@ func TestCreate(t *testing.T) {
 			}
 
 			if tc.err == nil {
-				if diff := cmp.Diff(managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}, got); diff != "" {
-					t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-				}
+				controllertest.CheckDiff(t, "Create()", managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}, got)
 			}
 
 			if got := meta.GetExternalName(tc.mg); got != tc.wantExternalName {
@@ -459,10 +453,7 @@ func TestUpdate(t *testing.T) {
 		err       error
 		errSubstr string
 	}{
-		"NoExternalName": {
-			mg:  newProfile(""),
-			err: errors.Errorf(errExternalNameNotSet, "test-sca-license-profile"),
-		},
+		"NoExternalName": {mg: newProfile(""), err: errors.Errorf(errExternalNameNotSet, "test-sca-license-profile")},
 		"UpToDateMakesNoCall": {
 			mg: func() *v1alpha1.SCALicenseProfile {
 				mg := newProfile(testProfileID)
@@ -599,9 +590,7 @@ func TestUpdate(t *testing.T) {
 			}
 
 			if tc.err == nil {
-				if diff := cmp.Diff(managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}, got); diff != "" {
-					t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-				}
+				controllertest.CheckDiff(t, "Update()", managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{}}, got)
 			}
 
 			if diff := cmp.Diff(tc.want, *calls, cmp.AllowUnexported(updateCalls{})); diff != "" {
@@ -621,10 +610,7 @@ func TestDelete(t *testing.T) {
 		wantKey string
 		err     error
 	}{
-		"NoExternalName": {
-			client: &fake.MockSCALicenseProfilesClient{},
-			mg:     newProfile(""),
-		},
+		"NoExternalName": {client: &fake.MockSCALicenseProfilesClient{}, mg: newProfile("")},
 		"Success": {
 			client:  &fake.MockSCALicenseProfilesClient{},
 			mg:      newProfile(testProfileID),

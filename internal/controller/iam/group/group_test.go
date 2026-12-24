@@ -77,11 +77,6 @@ func TestObserve(t *testing.T) {
 
 	tDesc := "engineering"
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Group
-	}
-
 	type want struct {
 		observation managed.ExternalObservation
 		errSubstr   string
@@ -89,16 +84,13 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockGroupsClient
-		args   args
+		mg     *v1alpha1.Group
 		want   want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			client: &fake.MockGroupsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
-			},
-			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
+			mg:     newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
+			want:   want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"FetchNotFoundReturnsNotExists": {
 			client: &fake.MockGroupsClient{
@@ -106,10 +98,7 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"FetchErrorReturnsWrappedError": {
@@ -118,10 +107,7 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{errSubstr: errObserveGroup},
 		},
 		"SuccessfulObserveUpToDate": {
@@ -130,13 +116,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: newTestGroup("group-1", v1alpha1.GroupParameters{
-					Name:        "devs",
-					Description: &tDesc,
-				}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: &tDesc}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true, ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 		"SuccessfulObserveLateInitialization": {
@@ -145,10 +125,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: nil}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: nil}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true, ResourceLateInitialized: true, ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 		"SuccessfulObserveNotUpToDate": {
@@ -157,10 +134,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "admins", Description: "engineering"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: &tDesc}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: &tDesc}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false, ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 		"SuccessfulObserveEmptyFieldsDoNotLateInitialize": {
@@ -169,10 +143,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs", Description: ""}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: nil}),
-			},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs", Description: nil}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true, ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
@@ -182,7 +153,7 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
@@ -190,9 +161,7 @@ func TestObserve(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.observation, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want.observation, got)
 		})
 	}
 
@@ -223,11 +192,6 @@ func TestCreate(t *testing.T) {
 
 	description := "engineering"
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Group
-	}
-
 	type want struct {
 		creation  managed.ExternalCreation
 		errSubstr string
@@ -235,7 +199,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockGroupsClient
-		args   args
+		mg     *v1alpha1.Group
 		want   want
 	}{
 		"CreateFails": {
@@ -244,10 +208,7 @@ func TestCreate(t *testing.T) {
 					return nil, nil, errors.New("create error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("", v1alpha1.GroupParameters{Name: "devs", Description: &description}),
-			},
+			mg:   newTestGroup("", v1alpha1.GroupParameters{Name: "devs", Description: &description}),
 			want: want{errSubstr: errCreateGroup},
 		},
 		"CreateReturnsNilGroup": {
@@ -256,10 +217,7 @@ func TestCreate(t *testing.T) {
 					return nil, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
-			},
+			mg:   newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{errSubstr: errNoGroupID},
 		},
 		"CreateReturnsEmptyID": {
@@ -268,10 +226,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
-			},
+			mg:   newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{errSubstr: errNoGroupID},
 		},
 		"SuccessfulCreate": {
@@ -280,10 +235,7 @@ func TestCreate(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusCreated), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroup("", v1alpha1.GroupParameters{Name: "devs", Description: &description}),
-			},
+			mg:   newTestGroup("", v1alpha1.GroupParameters{Name: "devs", Description: &description}),
 			want: want{creation: managed.ExternalCreation{}},
 		},
 	}
@@ -293,7 +245,7 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
@@ -301,12 +253,10 @@ func TestCreate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.creation, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want.creation, got)
 
 			if name == "SuccessfulCreate" {
-				if gotName := meta.GetExternalName(tc.args.mg); gotName != "group-1" {
+				if gotName := meta.GetExternalName(tc.mg); gotName != "group-1" {
 					t.Fatalf("Create() external name = %q, want %q", gotName, "group-1")
 				}
 			}
@@ -349,11 +299,6 @@ func TestCreate(t *testing.T) {
 func TestUpdate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Group
-	}
-
 	type want struct {
 		update    managed.ExternalUpdate
 		errSubstr string
@@ -361,12 +306,12 @@ func TestUpdate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockGroupsClient
-		args   args
+		mg     *v1alpha1.Group
 		want   want
 	}{
 		"EmptyExternalName": {
 			client: &fake.MockGroupsClient{},
-			args:   args{ctx: context.Background(), mg: newTestGroup("", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:     newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
 			want:   want{errSubstr: "cannot update Group without external name"},
 		},
 		"UpdateFails": {
@@ -375,7 +320,7 @@ func TestUpdate(t *testing.T) {
 					return nil, nil, errors.New("update error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{errSubstr: errUpdateGroup},
 		},
 		"SuccessfulUpdate": {
@@ -384,7 +329,7 @@ func TestUpdate(t *testing.T) {
 					return &sonar.AuthorizationsGroup{Id: "group-1", Name: "devs"}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{update: managed.ExternalUpdate{}},
 		},
 	}
@@ -394,7 +339,7 @@ func TestUpdate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
@@ -402,9 +347,7 @@ func TestUpdate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.update, got); diff != "" {
-				t.Errorf("Update() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want.update, got)
 		})
 	}
 
@@ -547,11 +490,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Group
-	}
-
 	type want struct {
 		deletion  managed.ExternalDelete
 		errSubstr string
@@ -559,12 +497,12 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockGroupsClient
-		args   args
+		mg     *v1alpha1.Group
 		want   want
 	}{
 		"NoExternalNameReturnsSuccess": {
 			client: &fake.MockGroupsClient{},
-			args:   args{ctx: context.Background(), mg: newTestGroup("", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:     newTestGroup("", v1alpha1.GroupParameters{Name: "devs"}),
 			want:   want{deletion: managed.ExternalDelete{}},
 		},
 		"DeleteFails": {
@@ -574,7 +512,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusInternalServerError), errors.New("delete error")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{errSubstr: errDeleteGroup},
 		},
 		"AlreadyDeletedGroupReturnsSuccess": {
@@ -584,7 +522,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusNotFound), errors.New("not found")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{deletion: managed.ExternalDelete{}},
 		},
 		"SuccessfulDelete": {
@@ -593,7 +531,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusNoContent), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"})},
+			mg:   newTestGroup("group-1", v1alpha1.GroupParameters{Name: "devs"}),
 			want: want{deletion: managed.ExternalDelete{}},
 		},
 	}
@@ -603,7 +541,7 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{groupClient: tc.client, permissionsClient: &fake.MockPermissionsClient{}}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 
@@ -611,9 +549,7 @@ func TestDelete(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.deletion, got); diff != "" {
-				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Delete()", tc.want.deletion, got)
 		})
 	}
 

@@ -110,11 +110,6 @@ func TestCreate(t *testing.T) {
 
 	licenseKeyRef := secretRef("license-key", "license")
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.License
-	}
-
 	type want struct {
 		creation  managed.ExternalCreation
 		errSubstr string
@@ -123,13 +118,13 @@ func TestCreate(t *testing.T) {
 	cases := map[string]struct {
 		objects []runtime.Object
 		client  *fake.MockLicensesClient
-		args    args
+		mg      *v1alpha1.License
 		want    want
 	}{
 		"MissingLicenseSource": {
 			objects: []runtime.Object{},
 			client:  &fake.MockLicensesClient{},
-			args:    args{ctx: context.Background(), mg: newTestLicense("", nil)},
+			mg:      newTestLicense("", nil),
 			want:    want{creation: managed.ExternalCreation{}, errSubstr: "licenseKeySecretRef or endpoint must be set"},
 		},
 		"SetAPIError": {
@@ -139,7 +134,7 @@ func TestCreate(t *testing.T) {
 					return nil, errors.New("boom")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense("", licenseKeyRef)},
+			mg:   newTestLicense("", licenseKeyRef),
 			want: want{creation: managed.ExternalCreation{}, errSubstr: errSetLicense},
 		},
 		"Success": {
@@ -153,7 +148,7 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense("", licenseKeyRef)},
+			mg: newTestLicense("", licenseKeyRef),
 			want: want{creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{
 				connectionDetailLicenseKeyKey: []byte(testLicenseKey),
 			}}},
@@ -174,7 +169,7 @@ func TestCreate(t *testing.T) {
 			kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tc.objects...).Build()
 			e := &external{kube: kubeClient, client: tc.client}
 
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
@@ -186,7 +181,7 @@ func TestCreate(t *testing.T) {
 			}
 
 			if name == "Success" {
-				if gotExternalName := meta.GetExternalName(tc.args.mg); gotExternalName != externalLicenseName {
+				if gotExternalName := meta.GetExternalName(tc.mg); gotExternalName != externalLicenseName {
 					t.Fatalf("Create() external name = %q, want %q", gotExternalName, externalLicenseName)
 				}
 			}
@@ -200,11 +195,6 @@ func TestUpdate(t *testing.T) {
 
 	licenseKeyRef := secretRef("license-key", "license")
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.License
-	}
-
 	type want struct {
 		update    managed.ExternalUpdate
 		errSubstr string
@@ -213,13 +203,13 @@ func TestUpdate(t *testing.T) {
 	cases := map[string]struct {
 		objects []runtime.Object
 		client  *fake.MockLicensesClient
-		args    args
+		mg      *v1alpha1.License
 		want    want
 	}{
 		"MissingLicenseSource": {
 			objects: []runtime.Object{},
 			client:  &fake.MockLicensesClient{},
-			args:    args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
+			mg:      newTestLicense(externalLicenseName, nil),
 			want:    want{update: managed.ExternalUpdate{}, errSubstr: "licenseKeySecretRef or endpoint must be set"},
 		},
 		"SetAPIError": {
@@ -229,7 +219,7 @@ func TestUpdate(t *testing.T) {
 					return nil, errors.New("boom")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, licenseKeyRef)},
+			mg:   newTestLicense(externalLicenseName, licenseKeyRef),
 			want: want{update: managed.ExternalUpdate{}, errSubstr: errSetLicense},
 		},
 		"Success": {
@@ -243,7 +233,7 @@ func TestUpdate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, licenseKeyRef)},
+			mg: newTestLicense(externalLicenseName, licenseKeyRef),
 			want: want{update: managed.ExternalUpdate{ConnectionDetails: managed.ConnectionDetails{
 				connectionDetailLicenseKeyKey: []byte(testLicenseKey),
 			}}},
@@ -264,7 +254,7 @@ func TestUpdate(t *testing.T) {
 			kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tc.objects...).Build()
 			e := &external{kube: kubeClient, client: tc.client}
 
-			got, err := e.Update(tc.args.ctx, tc.args.mg)
+			got, err := e.Update(context.Background(), tc.mg)
 			controllertest.CheckError(t, "Update", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {
@@ -282,11 +272,6 @@ func TestUpdate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.License
-	}
-
 	type want struct {
 		o         managed.ExternalDelete
 		errSubstr string
@@ -294,7 +279,7 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockLicensesClient
-		args   args
+		mg     *v1alpha1.License
 		want   want
 	}{
 		"UnsetAPIError": {
@@ -303,7 +288,7 @@ func TestDelete(t *testing.T) {
 					return nil, errors.New("boom")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
+			mg:   newTestLicense(externalLicenseName, nil),
 			want: want{o: managed.ExternalDelete{}, errSubstr: errUnsetLicense},
 		},
 		"Success": {
@@ -312,7 +297,7 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
+			mg:   newTestLicense(externalLicenseName, nil),
 			want: want{o: managed.ExternalDelete{}},
 		},
 	}
@@ -322,7 +307,7 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 			controllertest.CheckError(t, "Delete", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {

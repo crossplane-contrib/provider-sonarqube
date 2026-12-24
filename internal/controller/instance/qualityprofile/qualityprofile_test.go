@@ -45,27 +45,17 @@ import (
 // https://github.com/golang/go/wiki/TestComments
 // https://github.com/crossplane/crossplane/blob/master/CONTRIBUTING.md#contributing-code
 
-// errComparer compares errors by their message.
-func errComparer(a, b error) bool {
-	if a == nil && b == nil {
-		return true
+// newQualityProfile returns a QualityProfile with the given parameters.
+func newQualityProfile(params v1alpha1.QualityProfileParameters) *v1alpha1.QualityProfile {
+	return &v1alpha1.QualityProfile{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-profile"},
+		Spec:       v1alpha1.QualityProfileSpec{ForProvider: params},
 	}
-
-	if a == nil || b == nil {
-		return false
-	}
-
-	return a.Error() == b.Error()
 }
 
 // TestObserve tests the Observe method.
-func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering many cases
+func TestObserve(t *testing.T) {
 	t.Parallel()
-
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityProfile
-	}
 
 	type want struct {
 		o   managed.ExternalObservation
@@ -75,25 +65,14 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 	cases := map[string]struct {
 		qualityProfilesClient *fake.MockQualityProfilesClient
 		rulesClient           *fake.MockRulesClient
-		args                  args
+		mg                    *v1alpha1.QualityProfile
 		want                  want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{},
 			rulesClient:           &fake.MockRulesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityProfile{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-profile",
-						Annotations: map[string]string{},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:                    newQualityProfile(v1alpha1.QualityProfileParameters{}),
+			want:                  want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"ShowFailsReturnsError": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -102,20 +81,7 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 				},
 			},
 			rulesClient: &fake.MockRulesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-profile",
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
+			mg:          controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{})),
 			want: want{
 				o:   managed.ExternalObservation{},
 				err: errors.Wrap(errors.New("api error"), errShowQualityProfile),
@@ -128,24 +94,8 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 				},
 			},
 			rulesClient: &fake.MockRulesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-profile",
-							Annotations: map[string]string{},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalObservation{ResourceExists: false},
-				err: nil,
-			},
+			mg:          controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{})),
+			want:        want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"SuccessfulObserveResourceExists": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -166,42 +116,20 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 			},
 			rulesClient: &fake.MockRulesClient{
 				SearchFn: func(opt *sonar.RulesSearchOptions) (*sonar.RulesSearch, *http.Response, error) {
-					return &sonar.RulesSearch{
-						Rules: []sonar.RulesDetails{},
-						Paging: sonar.Paging{
-							Total: 0,
-						},
-					}, nil, nil
+					return &sonar.RulesSearch{Rules: []sonar.RulesDetails{}, Paging: sonar.Paging{Total: 0}}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-profile",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityProfileSpec{
-							ForProvider: v1alpha1.QualityProfileParameters{
-								Name:     "test-profile",
-								Language: "java",
-								Default:  new(false),
-							},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
+			mg: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{
+				Name:     "test-profile",
+				Language: "java",
+				Default:  new(false),
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        true,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"ResourceNotUpToDateWhenNamesDiffer": {
@@ -221,42 +149,20 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 			},
 			rulesClient: &fake.MockRulesClient{
 				SearchFn: func(opt *sonar.RulesSearchOptions) (*sonar.RulesSearch, *http.Response, error) {
-					return &sonar.RulesSearch{
-						Rules: []sonar.RulesDetails{},
-						Paging: sonar.Paging{
-							Total: 0,
-						},
-					}, nil, nil
+					return &sonar.RulesSearch{Rules: []sonar.RulesDetails{}, Paging: sonar.Paging{Total: 0}}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-profile",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityProfileSpec{
-							ForProvider: v1alpha1.QualityProfileParameters{
-								Name:     "test-profile",
-								Language: "java",
-								Default:  new(false),
-							},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
+			mg: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{
+				Name:     "test-profile",
+				Language: "java",
+				Default:  new(false),
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        false,
 					ResourceLateInitialized: false,
 				},
-				err: nil,
 			},
 		},
 		"LateInitializeDefault": {
@@ -276,42 +182,20 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 			},
 			rulesClient: &fake.MockRulesClient{
 				SearchFn: func(opt *sonar.RulesSearchOptions) (*sonar.RulesSearch, *http.Response, error) {
-					return &sonar.RulesSearch{
-						Rules: []sonar.RulesDetails{},
-						Paging: sonar.Paging{
-							Total: 0,
-						},
-					}, nil, nil
+					return &sonar.RulesSearch{Rules: []sonar.RulesDetails{}, Paging: sonar.Paging{Total: 0}}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name:        "test-profile",
-							Annotations: map[string]string{},
-						},
-						Spec: v1alpha1.QualityProfileSpec{
-							ForProvider: v1alpha1.QualityProfileParameters{
-								Name:     "test-profile",
-								Language: "java",
-								Default:  nil,
-							},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
+			mg: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{
+				Name:     "test-profile",
+				Language: "java",
+				Default:  nil,
+			})),
 			want: want{
 				o: managed.ExternalObservation{
 					ResourceExists:          true,
 					ResourceUpToDate:        true,
 					ResourceLateInitialized: true,
 				},
-				err: nil,
 			},
 		},
 	}
@@ -320,19 +204,11 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			e := &external{
-				qualityProfilesClient: tc.qualityProfilesClient,
-				rulesClient:           tc.rulesClient,
-			}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			e := &external{qualityProfilesClient: tc.qualityProfilesClient, rulesClient: tc.rulesClient}
+			got, err := e.Observe(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Observe() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
+			controllertest.CheckDiff(t, "Observe()", tc.want.o, got)
 		})
 	}
 }
@@ -341,11 +217,6 @@ func TestObserve(t *testing.T) { //nolint:maintidx // table-driven test covering
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityProfile
-	}
-
 	type want struct {
 		o   managed.ExternalCreation
 		err error
@@ -353,7 +224,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		qualityProfilesClient *fake.MockQualityProfilesClient
-		args                  args
+		mg                    *v1alpha1.QualityProfile
 		want                  want
 	}{
 		"SuccessfulCreate": {
@@ -371,24 +242,8 @@ func TestCreate(t *testing.T) {
 					}, nil, nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityProfile{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-profile",
-					},
-					Spec: v1alpha1.QualityProfileSpec{
-						ForProvider: v1alpha1.QualityProfileParameters{
-							Name:     "test-profile",
-							Language: "java",
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			mg:   newQualityProfile(v1alpha1.QualityProfileParameters{Name: "test-profile", Language: "java"}),
+			want: want{o: managed.ExternalCreation{}},
 		},
 		"CreateFails": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -396,20 +251,7 @@ func TestCreate(t *testing.T) {
 					return nil, nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityProfile{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-profile",
-					},
-					Spec: v1alpha1.QualityProfileSpec{
-						ForProvider: v1alpha1.QualityProfileParameters{
-							Name:     "test-profile",
-							Language: "java",
-						},
-					},
-				},
-			},
+			mg: newQualityProfile(v1alpha1.QualityProfileParameters{Name: "test-profile", Language: "java"}),
 			want: want{
 				o:   managed.ExternalCreation{},
 				err: errors.Wrap(errors.New("api error"), errCreateQualityProfile),
@@ -430,25 +272,12 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityProfile{
-					ObjectMeta: metav1.ObjectMeta{
-						Name: "test-profile",
-					},
-					Spec: v1alpha1.QualityProfileSpec{
-						ForProvider: v1alpha1.QualityProfileParameters{
-							Name:     "test-profile",
-							Language: "java",
-							Default:  new(true),
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalCreation{},
-				err: nil,
-			},
+			mg: newQualityProfile(v1alpha1.QualityProfileParameters{
+				Name:     "test-profile",
+				Language: "java",
+				Default:  new(true),
+			}),
+			want: want{o: managed.ExternalCreation{}},
 		},
 	}
 
@@ -457,15 +286,10 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityProfilesClient: tc.qualityProfilesClient}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Create() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Create", tc.want.err, err)
+			controllertest.CheckDiff(t, "Create()", tc.want.o, got)
 		})
 	}
 }
@@ -474,11 +298,6 @@ func TestCreate(t *testing.T) {
 func TestDelete(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.QualityProfile
-	}
-
 	type want struct {
 		o   managed.ExternalDelete
 		err error
@@ -486,7 +305,7 @@ func TestDelete(t *testing.T) {
 
 	cases := map[string]struct {
 		qualityProfilesClient *fake.MockQualityProfilesClient
-		args                  args
+		mg                    *v1alpha1.QualityProfile
 		want                  want
 	}{
 		"SuccessfulDelete": {
@@ -495,29 +314,8 @@ func TestDelete(t *testing.T) {
 					return controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name: "test-profile",
-						},
-						Spec: v1alpha1.QualityProfileSpec{
-							ForProvider: v1alpha1.QualityProfileParameters{
-								Name:     "test-profile",
-								Language: "java",
-							},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:   controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{Name: "test-profile", Language: "java"})),
+			want: want{o: managed.ExternalDelete{}},
 		},
 		"DeleteFails": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -525,51 +323,13 @@ func TestDelete(t *testing.T) {
 					return nil, errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{
-						ObjectMeta: metav1.ObjectMeta{
-							Name: "test-profile",
-						},
-						Spec: v1alpha1.QualityProfileSpec{
-							ForProvider: v1alpha1.QualityProfileParameters{
-								Name:     "test-profile",
-								Language: "java",
-							},
-						},
-					}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: errors.Wrap(errors.New("api error"), errDeleteQualityProfile),
-			},
+			mg:   controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", newQualityProfile(v1alpha1.QualityProfileParameters{Name: "test-profile", Language: "java"})),
+			want: want{o: managed.ExternalDelete{}, err: errors.Wrap(errors.New("api error"), errDeleteQualityProfile)},
 		},
 		"EmptyExternalNameReturnsNil": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{},
-			args: args{
-				ctx: context.Background(),
-				mg: &v1alpha1.QualityProfile{
-					ObjectMeta: metav1.ObjectMeta{
-						Name:        "test-profile",
-						Annotations: map[string]string{},
-					},
-					Spec: v1alpha1.QualityProfileSpec{
-						ForProvider: v1alpha1.QualityProfileParameters{
-							Name:     "test-profile",
-							Language: "java",
-						},
-					},
-				},
-			},
-			want: want{
-				o:   managed.ExternalDelete{},
-				err: nil,
-			},
+			mg:                    newQualityProfile(v1alpha1.QualityProfileParameters{Name: "test-profile", Language: "java"}),
+			want:                  want{o: managed.ExternalDelete{}},
 		},
 	}
 
@@ -578,15 +338,10 @@ func TestDelete(t *testing.T) {
 			t.Parallel()
 
 			e := &external{qualityProfilesClient: tc.qualityProfilesClient}
-			got, err := e.Delete(tc.args.ctx, tc.args.mg)
+			got, err := e.Delete(context.Background(), tc.mg)
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("Delete() error mismatch (-want +got):\n%s", diff)
-			}
-
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.want.err, err)
+			controllertest.CheckDiff(t, "Delete()", tc.want.o, got)
 		})
 	}
 }
@@ -612,15 +367,10 @@ func TestSyncQualityProfileRules(t *testing.T) {
 		"EmptyAssociations": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{},
 			args: args{
-				cr: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
+				cr:           controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", &v1alpha1.QualityProfile{}),
 				associations: map[string]instance.QualityProfileRuleAssociation{},
 			},
-			want: want{err: nil},
+			want: want{},
 		},
 		"ActivateNewRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -629,12 +379,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 				},
 			},
 			args: args{
-				cr: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
+				cr: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", &v1alpha1.QualityProfile{}),
 				associations: map[string]instance.QualityProfileRuleAssociation{
 					"java:S1144": {
 						Spec:        &v1alpha1.QualityProfileRuleParameters{Rule: new("java:S1144")},
@@ -643,7 +388,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 					},
 				},
 			},
-			want: want{err: nil},
+			want: want{},
 		},
 		"DeactivateUnwantedRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -652,12 +397,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 				},
 			},
 			args: args{
-				cr: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
+				cr: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", &v1alpha1.QualityProfile{}),
 				associations: map[string]instance.QualityProfileRuleAssociation{
 					"java:S1144": {
 						Spec:        nil,
@@ -666,7 +406,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 					},
 				},
 			},
-			want: want{err: nil},
+			want: want{},
 		},
 		"UpdateOutdatedRules": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -675,12 +415,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 				},
 			},
 			args: args{
-				cr: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
+				cr: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", &v1alpha1.QualityProfile{}),
 				associations: map[string]instance.QualityProfileRuleAssociation{
 					"java:S1144": {
 						Spec:        &v1alpha1.QualityProfileRuleParameters{Rule: new("java:S1144"), Severity: new("CRITICAL")},
@@ -689,7 +424,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 					},
 				},
 			},
-			want: want{err: nil},
+			want: want{},
 		},
 		"ErrorAggregation": {
 			qualityProfilesClient: &fake.MockQualityProfilesClient{
@@ -701,12 +436,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 				},
 			},
 			args: args{
-				cr: func() *v1alpha1.QualityProfile {
-					qp := &v1alpha1.QualityProfile{}
-					meta.SetExternalName(qp, "AU-TpxcA-iU5OvuD2FLz")
-
-					return qp
-				}(),
+				cr: controllertest.WithExternalName("AU-TpxcA-iU5OvuD2FLz", &v1alpha1.QualityProfile{}),
 				associations: map[string]instance.QualityProfileRuleAssociation{
 					"java:S1144": {
 						Spec:        nil,
@@ -722,7 +452,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 			},
 			want: want{
 				// Error should be returned but should contain aggregated errors
-				err: nil, // We just check it's not nil below
+				// We just check it's not nil below
 			},
 		},
 	}
@@ -743,9 +473,7 @@ func TestSyncQualityProfileRules(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.err, err, cmp.Comparer(errComparer)); diff != "" {
-				t.Errorf("syncQualityProfileRules() error mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "syncQualityProfileRules", tc.want.err, err)
 		})
 	}
 }
@@ -777,10 +505,7 @@ func TestObserveParent(t *testing.T) {
 			wantParent:   "Sonar way",
 			wantUpToDate: true,
 		},
-		"MissingParentIsOutOfDate": {
-			reason: "A desired parent is not set yet",
-			parent: new("Sonar way"),
-		},
+		"MissingParentIsOutOfDate": {reason: "A desired parent is not set yet", parent: new("Sonar way")},
 		"UnwantedParentIsOutOfDate": {
 			reason:      "An empty parent requires the inheritance to be removed",
 			isInherited: true,
@@ -845,7 +570,7 @@ func TestObserveParent(t *testing.T) {
 			}
 
 			got, err := e.Observe(context.Background(), profile)
-			if diff := cmp.Diff(tc.wantErr, err, cmp.Comparer(errComparer)); diff != "" {
+			if diff := cmp.Diff(tc.wantErr, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Fatalf("\n%s\ne.Observe(...): -want error, +got error:\n%s", tc.reason, diff)
 			}
 
@@ -969,7 +694,7 @@ func TestUpdateParent(t *testing.T) {
 			}
 
 			_, err := e.Update(context.Background(), profile)
-			if diff := cmp.Diff(tc.wantErr, err, cmp.Comparer(errComparer)); diff != "" {
+			if diff := cmp.Diff(tc.wantErr, err, controllertest.EquateErrorMessages()); diff != "" {
 				t.Errorf("\n%s\ne.Update(...): -want error, +got error:\n%s", tc.reason, diff)
 			}
 

@@ -26,7 +26,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
@@ -81,19 +80,6 @@ const (
 	// under test.
 	testResourceNamespace = "default"
 )
-
-// errComparer compares error messages for testing.
-func errComparer(a, b error) bool {
-	if a == nil && b == nil {
-		return true
-	}
-
-	if a == nil || b == nil {
-		return false
-	}
-
-	return a.Error() == b.Error()
-}
 
 // fakeSonarQube is an in-memory SonarQube instance backing the mock clients
 // of an InstanceConfiguration. It records every call and fails the ones
@@ -313,15 +299,11 @@ func TestObserve(t *testing.T) {
 			sonarQube: newFakeSonarQube(),
 			params:    allParameters(),
 			deleting:  true,
-			want: want{
-				o: managed.ExternalObservation{ResourceExists: false},
-			},
+			want:      want{o: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"EmptySpecObservesNothing": {
 			sonarQube: newFakeSonarQube(),
-			want: want{
-				o: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true},
-			},
+			want:      want{o: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true}},
 		},
 		"OnlySetOptionsAreObserved": {
 			sonarQube: newFakeSonarQube(),
@@ -391,9 +373,7 @@ func TestObserve(t *testing.T) {
 		},
 		"MissingVisibilitySettingIsOutdated": {
 			sonarQube: &fakeSonarQube{},
-			params: v1alpha1.InstanceConfigurationParameters{
-				DefaultProjectVisibility: new(visibilityPublic),
-			},
+			params:    v1alpha1.InstanceConfigurationParameters{DefaultProjectVisibility: new(visibilityPublic)},
 			want: want{
 				o:     managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false},
 				calls: []string{callValues},
@@ -452,25 +432,17 @@ func TestObserve(t *testing.T) {
 
 			got, err := newExternal(tc.sonarQube).Observe(context.Background(), mg)
 
-			if !errComparer(tc.want.err, err) {
-				t.Errorf("Observe() error = %v, want %v", err, tc.want.err)
-			}
+			controllertest.CheckSameError(t, "Observe", tc.want.err, err)
 
-			if diff := cmp.Diff(tc.want.o, got); diff != "" {
-				t.Errorf("Observe() observation mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe() observation", tc.want.o, got)
 
-			if diff := cmp.Diff(tc.want.calls, tc.sonarQube.calls); diff != "" {
-				t.Errorf("Observe() calls mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe() calls", tc.want.calls, tc.sonarQube.calls)
 
 			if tc.want.err != nil || tc.deleting {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.atProvider, mg.Status.AtProvider); diff != "" {
-				t.Errorf("Observe() atProvider mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe() atProvider", tc.want.atProvider, mg.Status.AtProvider)
 
 			if mg.GetCondition(xpv1.TypeReady).Reason != xpv1.ReasonAvailable {
 				t.Errorf("Observe() Ready reason = %q, want %q", mg.GetCondition(xpv1.TypeReady).Reason, xpv1.ReasonAvailable)
@@ -515,13 +487,9 @@ func TestObserveNilResponses(t *testing.T) {
 	}
 
 	want := managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("Observe() observation mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Observe() observation", want, got)
 
-	if diff := cmp.Diff(v1alpha1.InstanceConfigurationObservation{}, mg.Status.AtProvider); diff != "" {
-		t.Errorf("Observe() atProvider mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Observe() atProvider", v1alpha1.InstanceConfigurationObservation{}, mg.Status.AtProvider)
 }
 
 // TestUpdate tests the Update method, which applies the options that Observe
@@ -540,9 +508,7 @@ func TestUpdate(t *testing.T) {
 		atProvider v1alpha1.InstanceConfigurationObservation
 		want       want
 	}{
-		"EmptySpecAppliesNothing": {
-			sonarQube: newFakeSonarQube(),
-		},
+		"EmptySpecAppliesNothing": {sonarQube: newFakeSonarQube()},
 		"UpToDateOptionsAreSkipped": {
 			sonarQube: newFakeSonarQube(),
 			params: v1alpha1.InstanceConfigurationParameters{
@@ -553,9 +519,7 @@ func TestUpdate(t *testing.T) {
 				CleanCodePolicyMode:      new(sonar.InstanceModeMQR),
 				DefaultProjectVisibility: new(visibilityPublic),
 			},
-			want: want{
-				calls: []string{callUpdateVisibility},
-			},
+			want: want{calls: []string{callUpdateVisibility}},
 		},
 		"AllOptionsApplied": {
 			sonarQube: newFakeSonarQube(),
@@ -565,16 +529,10 @@ func TestUpdate(t *testing.T) {
 			},
 		},
 		"SCIMDisabled": {
-			sonarQube: newFakeSonarQube(),
-			params: v1alpha1.InstanceConfigurationParameters{
-				SCIMEnabled: new(false),
-			},
-			atProvider: v1alpha1.InstanceConfigurationObservation{
-				SCIMEnabled: new(true),
-			},
-			want: want{
-				calls: []string{callSCIMDisable},
-			},
+			sonarQube:  newFakeSonarQube(),
+			params:     v1alpha1.InstanceConfigurationParameters{SCIMEnabled: new(false)},
+			atProvider: v1alpha1.InstanceConfigurationObservation{SCIMEnabled: new(true)},
+			want:       want{calls: []string{callSCIMDisable}},
 		},
 		"FailuresDoNotStopOtherOptions": {
 			sonarQube: newFakeSonarQube(callUpdateMode, callSCIMEnable),
@@ -614,17 +572,11 @@ func TestUpdate(t *testing.T) {
 
 			got, err := newExternal(tc.sonarQube).Update(context.Background(), mg)
 
-			if !errComparer(tc.want.err, err) {
-				t.Errorf("Update() error = %v, want %v", err, tc.want.err)
-			}
+			controllertest.CheckSameError(t, "Update", tc.want.err, err)
 
-			if diff := cmp.Diff(managed.ExternalUpdate{}, got); diff != "" {
-				t.Errorf("Update() result mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update() result", managed.ExternalUpdate{}, got)
 
-			if diff := cmp.Diff(tc.want.calls, tc.sonarQube.calls); diff != "" {
-				t.Errorf("Update() calls mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update() calls", tc.want.calls, tc.sonarQube.calls)
 		})
 	}
 }
@@ -668,9 +620,7 @@ func TestUpdateConverges(t *testing.T) {
 		SCIMEnabled:              new(true),
 		SCAEnabled:               new(true),
 	}
-	if diff := cmp.Diff(want, mg.Status.AtProvider); diff != "" {
-		t.Errorf("Observe() atProvider mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Observe() atProvider", want, mg.Status.AtProvider)
 }
 
 // TestCreate tests the Create method, which applies the set options.
@@ -701,17 +651,11 @@ func TestCreate(t *testing.T) {
 
 			got, err := newExternal(tc.sonarQube).Create(context.Background(), mg)
 
-			if !errComparer(tc.wantErr, err) {
-				t.Errorf("Create() error = %v, want %v", err, tc.wantErr)
-			}
+			controllertest.CheckSameError(t, "Create", tc.wantErr, err)
 
-			if diff := cmp.Diff(managed.ExternalCreation{}, got); diff != "" {
-				t.Errorf("Create() result mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create() result", managed.ExternalCreation{}, got)
 
-			if diff := cmp.Diff(tc.wantCalls, tc.sonarQube.calls); diff != "" {
-				t.Errorf("Create() calls mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create() calls", tc.wantCalls, tc.sonarQube.calls)
 
 			if mg.GetCondition(xpv1.TypeReady).Reason != xpv1.ReasonCreating {
 				t.Errorf("Create() Ready reason = %q, want %q", mg.GetCondition(xpv1.TypeReady).Reason, xpv1.ReasonCreating)
@@ -732,9 +676,7 @@ func TestDelete(t *testing.T) {
 		t.Fatalf("Delete() unexpected error: %v", err)
 	}
 
-	if diff := cmp.Diff(managed.ExternalDelete{}, got); diff != "" {
-		t.Errorf("Delete() result mismatch (-want +got):\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "Delete() result", managed.ExternalDelete{}, got)
 
 	if len(sonarQube.calls) != 0 {
 		t.Errorf("Delete() called SonarQube: %v, want no call", sonarQube.calls)

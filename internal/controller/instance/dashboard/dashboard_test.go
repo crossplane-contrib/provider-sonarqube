@@ -144,10 +144,7 @@ func TestObserve(t *testing.T) {
 		want       managed.ExternalObservation
 		err        error
 	}{
-		"EmptyExternalName": {
-			client: &fake.MockDashboardsClient{},
-			mg:     newDashboard(""),
-		},
+		"EmptyExternalName": {client: &fake.MockDashboardsClient{}, mg: newDashboard("")},
 		"NotFound": {
 			client: &fake.MockDashboardsClient{GetFn: func(_ string) (*sonar.DashboardsDashboardResponse, *http.Response, error) {
 				return nil, controllertest.Response(http.StatusNotFound), errBoom
@@ -210,11 +207,7 @@ func TestObserve(t *testing.T) {
 			mg:         newDashboard(testDashboardID),
 			err:        errors.Errorf(errTargetMismatch, testDashboardID, "project", "my-project"),
 		},
-		"NoTarget": {
-			client: found,
-			mg:     withoutTarget(newDashboard(testDashboardID)),
-			err:    errors.New(errNoTarget),
-		},
+		"NoTarget": {client: found, mg: withoutTarget(newDashboard(testDashboardID)), err: errors.New(errNoTarget)},
 		"DeletedForeignDashboard": {
 			client:     foreign,
 			navigation: navigationFound(),
@@ -241,9 +234,7 @@ func TestObserve(t *testing.T) {
 			// Late initialization is exercised separately.
 			got.ResourceLateInitialized = false
 
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 		})
 	}
 }
@@ -315,11 +306,7 @@ func TestCreate(t *testing.T) {
 			mg:         newDashboard(""),
 			wantName:   testDashboardID,
 		},
-		"NoTarget": {
-			client:  &fake.MockDashboardsClient{},
-			mg:      withoutTarget(newDashboard("")),
-			wantErr: errNoTarget,
-		},
+		"NoTarget": {client: &fake.MockDashboardsClient{}, mg: withoutTarget(newDashboard("")), wantErr: errNoTarget},
 		"LookupError": {
 			client:     &fake.MockDashboardsClient{},
 			navigation: navigationFailing(controllertest.Response(http.StatusOK), errBoom), //nolint:bodyclose // test double, no body
@@ -417,9 +404,7 @@ func TestUpdate(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Update(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Update() error mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Update", tc.err, err)
 		})
 	}
 }
@@ -454,9 +439,7 @@ func TestDelete(t *testing.T) {
 			e := &external{client: tc.client}
 
 			_, err := e.Delete(context.Background(), tc.mg)
-			if diff := cmp.Diff(tc.err, err, controllertest.EquateErrorMessages()); diff != "" {
-				t.Errorf("Delete() error mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckSameError(t, "Delete", tc.err, err)
 
 			err = e.Disconnect(context.Background())
 			if err != nil {

@@ -114,11 +114,6 @@ func sorted(in []string) []string {
 func TestCreate(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Permissions
-	}
-
 	type want struct {
 		creation  managed.ExternalCreation
 		errSubstr string
@@ -126,7 +121,7 @@ func TestCreate(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPermissionsClient
-		args   args
+		mg     *v1alpha1.Permissions
 		want   want
 	}{
 		"GroupAddFails": {
@@ -136,10 +131,7 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusInternalServerError), errors.New("add error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("", "devs", []string{"scan"}),
-			},
+			mg:   newTestGroupPermissions("", "devs", []string{"scan"}),
 			want: want{errSubstr: errCreatePermissions},
 		},
 		"UserAddFails": {
@@ -149,19 +141,13 @@ func TestCreate(t *testing.T) {
 					return controllertest.Response(http.StatusInternalServerError), errors.New("add user error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestUserPermissions("", "alice", []string{"scan"}),
-			},
+			mg:   newTestUserPermissions("", "alice", []string{"scan"}),
 			want: want{errSubstr: errCreatePermissions},
 		},
 		"GroupSuccessNoPermissions": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("", "devs", []string{}),
-			},
-			want: want{creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}},
+			mg:     newTestGroupPermissions("", "devs", []string{}),
+			want:   want{creation: managed.ExternalCreation{ConnectionDetails: managed.ConnectionDetails{}}},
 		},
 	}
 
@@ -170,7 +156,7 @@ func TestCreate(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Create(tc.args.ctx, tc.args.mg)
+			got, err := e.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.want.errSubstr, err)
 
@@ -178,9 +164,7 @@ func TestCreate(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.creation, got); diff != "" {
-				t.Errorf("Create() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want.creation, got)
 		})
 	}
 
@@ -299,19 +283,13 @@ func TestDelete(t *testing.T) {
 	}{
 		"EmptyExternalNameSuccess": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("", "devs", []string{"scan"}),
-			},
-			want: want{deletion: managed.ExternalDelete{}},
+			args:   args{ctx: context.Background(), mg: newTestGroupPermissions("", "devs", []string{"scan"})},
+			want:   want{deletion: managed.ExternalDelete{}},
 		},
 		"EmptyObservedPermissionsSuccess": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
-			},
-			want: want{deletion: managed.ExternalDelete{}},
+			args:   args{ctx: context.Background(), mg: newTestGroupPermissions("group:devs", "devs", []string{"scan"})},
+			want:   want{deletion: managed.ExternalDelete{}},
 		},
 		"GroupRemoveFails": {
 			client: &fake.MockPermissionsClient{
@@ -358,9 +336,7 @@ func TestDelete(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.deletion, got); diff != "" {
-				t.Errorf("Delete() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Delete()", tc.want.deletion, got)
 		})
 	}
 
@@ -438,16 +414,8 @@ func TestParseExternalName(t *testing.T) {
 		wantProjectKey string
 		wantErrSubstr  string
 	}{
-		"ValidGroupNoProject": {
-			input:        "group:devs",
-			wantSubjType: subjectTypeGroup,
-			wantSubject:  "devs",
-		},
-		"ValidUserNoProject": {
-			input:        "user:alice",
-			wantSubjType: subjectTypeUser,
-			wantSubject:  "alice",
-		},
+		"ValidGroupNoProject": {input: "group:devs", wantSubjType: subjectTypeGroup, wantSubject: "devs"},
+		"ValidUserNoProject":  {input: "user:alice", wantSubjType: subjectTypeUser, wantSubject: "alice"},
 		"ValidGroupWithProject": {
 			input:          "group:devs:my-project",
 			wantSubjType:   subjectTypeGroup,
@@ -460,14 +428,8 @@ func TestParseExternalName(t *testing.T) {
 			wantSubject:    "alice",
 			wantProjectKey: "my-project",
 		},
-		"InvalidFormatNoColon": {
-			input:         "invalid",
-			wantErrSubstr: "invalid external name format",
-		},
-		"UnknownSubjectType": {
-			input:         "robot:r2d2",
-			wantErrSubstr: "unknown subject type",
-		},
+		"InvalidFormatNoColon": {input: "invalid", wantErrSubstr: "invalid external name format"},
+		"UnknownSubjectType":   {input: "robot:r2d2", wantErrSubstr: "unknown subject type"},
 		"ProjectKeyWithColons": {
 			input:          "group:devs:proj:extra",
 			wantSubjType:   subjectTypeGroup,

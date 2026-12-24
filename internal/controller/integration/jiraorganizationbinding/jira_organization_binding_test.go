@@ -27,7 +27,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -131,10 +130,7 @@ func TestObserve(t *testing.T) {
 
 			got, err := e.Observe(context.Background(), tc.binding)
 			controllertest.CheckError(t, "Observe", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 
 			if tc.want.ResourceExists {
 				if tc.binding.Status.AtProvider.ID != testID {

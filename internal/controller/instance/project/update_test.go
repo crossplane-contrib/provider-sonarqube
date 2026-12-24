@@ -25,10 +25,10 @@ import (
 	"testing"
 
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 
 	v1alpha1 "github.com/crossplane/provider-sonarqube/apis/instance/v1alpha1"
+	"github.com/crossplane/provider-sonarqube/internal/controller/controllertest"
 	"github.com/crossplane/provider-sonarqube/internal/fake"
 	"github.com/crossplane/provider-sonarqube/internal/helpers"
 )
@@ -130,10 +130,8 @@ func TestUpdateBranches(t *testing.T) {
 			},
 		},
 		"MainBranchIsNeverUnprotected": {
-			spec: map[string]*v1alpha1.ProjectBranchParameters{"main": {Type: new("PREVIOUS_VERSION"), ExcludedFromPurge: new(false)}},
-			observation: map[string]v1alpha1.ProjectBranchObservation{
-				"main": {IsMain: true, ExcludedFromPurge: true},
-			},
+			spec:        map[string]*v1alpha1.ProjectBranchParameters{"main": {Type: new("PREVIOUS_VERSION"), ExcludedFromPurge: new(false)}},
+			observation: map[string]v1alpha1.ProjectBranchObservation{"main": {IsMain: true, ExcludedFromPurge: true}},
 			wantPeriods: []sonar.NewCodePeriodsSetOptions{{Project: "key", Branch: "main", Type: "PREVIOUS_VERSION"}},
 		},
 		"PromotedBranchIsNotUnprotected": {
@@ -219,17 +217,11 @@ func TestUpdateBranches(t *testing.T) {
 
 			slices.Sort(gotErrs)
 
-			if diff := cmp.Diff(tc.wantProtection, protection); diff != "" {
-				t.Errorf("protection calls mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "protection calls", tc.wantProtection, protection)
 
-			if diff := cmp.Diff(tc.wantPeriods, periods); diff != "" {
-				t.Errorf("new code period calls mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "new code period calls", tc.wantPeriods, periods)
 
-			if diff := cmp.Diff(tc.wantErrs, gotErrs); diff != "" {
-				t.Errorf("errors mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "errors", tc.wantErrs, gotErrs)
 		})
 	}
 }

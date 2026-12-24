@@ -25,7 +25,6 @@ import (
 	"github.com/boxboxjason/sonarqube-client-go/v2/sonar"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -292,9 +291,7 @@ func TestDeleteGlobal(t *testing.T) {
 		Enabled: new(false), Frequency: "DAILY", Hour: new(int32(2)), Timezone: "UTC",
 		MaxIssuesPerRun: new(int32(5)), MaxOpenPRs: new(int32(3)), ProjectSelectionMode: "ALL",
 	}
-	if diff := cmp.Diff(want, got); diff != "" {
-		t.Errorf("update options: -want, +got:\n%s", diff)
-	}
+	controllertest.CheckDiff(t, "update options", want, got)
 }
 
 // TestDeleteGlobalEmptySelection verifies a pruned selection does not block the

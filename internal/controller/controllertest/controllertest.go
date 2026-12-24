@@ -27,6 +27,7 @@ import (
 
 	"github.com/crossplane/crossplane-runtime/v2/pkg/controller"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/errors"
+	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/resource"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
@@ -151,6 +152,33 @@ func CheckError(t *testing.T, method, want string, err error) {
 	case want != "" && !strings.Contains(err.Error(), want):
 		t.Errorf("%s() error = %q, want substring %q", method, err.Error(), want)
 	}
+}
+
+// CheckSameError reports a test error unless err is nil when want is nil, or
+// has the message of want.
+func CheckSameError(t *testing.T, method string, want, err error) {
+	t.Helper()
+
+	if (want == nil) != (err == nil) || (want != nil && want.Error() != err.Error()) {
+		t.Errorf("%s() error = %v, want %v", method, err, want)
+	}
+}
+
+// CheckDiff reports a test error describing the differences between want and
+// got, if any. subject names the compared values.
+func CheckDiff(t *testing.T, subject string, want, got any) {
+	t.Helper()
+
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("%s mismatch (-want +got):\n%s", subject, diff)
+	}
+}
+
+// WithExternalName sets the external name of object and returns it.
+func WithExternalName[T metav1.Object](name string, object T) T {
+	meta.SetExternalName(object, name)
+
+	return object
 }
 
 // Run tests the setup and the connector of a controller whose external client

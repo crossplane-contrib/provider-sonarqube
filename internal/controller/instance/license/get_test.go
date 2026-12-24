@@ -43,11 +43,6 @@ func TestObserve(t *testing.T) {
 
 	licenseKeyRef := secretRef("license-key", "license")
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.License
-	}
-
 	type want struct {
 		observation managed.ExternalObservation
 		errSubstr   string
@@ -56,7 +51,7 @@ func TestObserve(t *testing.T) {
 	cases := map[string]struct {
 		objects []runtime.Object
 		client  *fake.MockLicensesClient
-		args    args
+		mg      *v1alpha1.License
 		want    want
 	}{
 		"GetAPIError": {
@@ -66,7 +61,7 @@ func TestObserve(t *testing.T) {
 					return nil, nil, errors.New("boom")
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, licenseKeyRef)},
+			mg:   newTestLicense(externalLicenseName, licenseKeyRef),
 			want: want{observation: managed.ExternalObservation{}, errSubstr: errGetLicense},
 		},
 		"NoLicenseApplied": {
@@ -76,7 +71,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.LicenseGet{}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense("", licenseKeyRef)},
+			mg:   newTestLicense("", licenseKeyRef),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"MissingLicenseSourceReturnsError": {
@@ -86,7 +81,7 @@ func TestObserve(t *testing.T) {
 					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: newTestLicense(externalLicenseName, nil)},
+			mg:   newTestLicense(externalLicenseName, nil),
 			want: want{observation: managed.ExternalObservation{}, errSubstr: "licenseKeySecretRef or endpoint must be set"},
 		},
 		"MissingSavedLicenseKeyDoesNotFailObserve": {
@@ -96,12 +91,12 @@ func TestObserve(t *testing.T) {
 					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
+			mg: func() *v1alpha1.License {
 				l := newTestLicense(externalLicenseName, licenseKeyRef)
 				l.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "missing-connection-secret"})
 
 				return l
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false, ResourceLateInitialized: false}},
 		},
 		"UpToDate": {
@@ -114,12 +109,12 @@ func TestObserve(t *testing.T) {
 					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
+			mg: func() *v1alpha1.License {
 				l := newTestLicense(externalLicenseName, licenseKeyRef)
 				l.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "connection-secret"})
 
 				return l
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: true, ResourceLateInitialized: false}},
 		},
 		"KeyChanged": {
@@ -132,12 +127,12 @@ func TestObserve(t *testing.T) {
 					return &sonar.LicenseGet{License: sonar.License{ProductEdition: "enterprise"}}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{ctx: context.Background(), mg: func() *v1alpha1.License {
+			mg: func() *v1alpha1.License {
 				l := newTestLicense(externalLicenseName, licenseKeyRef)
 				l.SetWriteConnectionSecretToReference(&xpv1.LocalSecretReference{Name: "connection-secret"})
 
 				return l
-			}()},
+			}(),
 			want: want{observation: managed.ExternalObservation{ResourceExists: true, ResourceUpToDate: false, ResourceLateInitialized: false}},
 		},
 	}
@@ -156,7 +151,7 @@ func TestObserve(t *testing.T) {
 			kubeClient := fakekube.NewClientBuilder().WithScheme(scheme).WithRuntimeObjects(tc.objects...).Build()
 			e := &external{kube: kubeClient, client: tc.client}
 
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
 			if tc.want.errSubstr != "" {

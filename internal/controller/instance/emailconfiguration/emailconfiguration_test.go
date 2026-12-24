@@ -25,7 +25,6 @@ import (
 	"github.com/crossplane/crossplane-runtime/v2/pkg/meta"
 	"github.com/crossplane/crossplane-runtime/v2/pkg/reconciler/managed"
 	xpv1 "github.com/crossplane/crossplane/apis/v2/core/v2"
-	"github.com/google/go-cmp/cmp"
 	"github.com/pkg/errors"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -223,14 +222,8 @@ func TestObserve(t *testing.T) {
 		wantErr       string
 		wantCondition *xpv1.Condition
 	}{
-		"MissingExternalName": {
-			client: &fake.MockEmailConfigurationsClient{},
-			mg:     newTestConfiguration(""),
-		},
-		"NotFound": {
-			client: getReturns(observedConfiguration()),
-			mg:     newTestConfiguration("unknown"),
-		},
+		"MissingExternalName": {client: &fake.MockEmailConfigurationsClient{}, mg: newTestConfiguration("")},
+		"NotFound":            {client: getReturns(observedConfiguration()), mg: newTestConfiguration("unknown")},
 		"GetError": {
 			client: &fake.MockEmailConfigurationsClient{
 				GetEmailConfigurationFn: func(_ string) (*sonar.SystemEmailConfiguration, *http.Response, error) {
@@ -341,10 +334,7 @@ func TestObserve(t *testing.T) {
 			got, err := e.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Observe() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want, got)
 
 			if tc.wantCondition != nil {
 				gotCondition := tc.mg.GetCondition(tc.wantCondition.Type)
@@ -491,10 +481,7 @@ func TestCreate(t *testing.T) {
 			got, err := e.Create(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Create", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Create() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Create()", tc.want, got)
 
 			if gotExternalName := meta.GetExternalName(tc.mg); gotExternalName != tc.wantExternalName {
 				t.Errorf("Create() external name = %q, want %q", gotExternalName, tc.wantExternalName)
@@ -514,14 +501,8 @@ func TestUpdate(t *testing.T) {
 		want    managed.ExternalUpdate
 		wantErr string
 	}{
-		"MissingExternalName": {
-			mg:      newTestConfiguration(""),
-			wantErr: "external name is not set",
-		},
-		"MissingPassword": {
-			mg:      newTestConfiguration(testExternalName),
-			wantErr: errGetBasicPassword,
-		},
+		"MissingExternalName": {mg: newTestConfiguration(""), wantErr: "external name is not set"},
+		"MissingPassword":     {mg: newTestConfiguration(testExternalName), wantErr: errGetBasicPassword},
 		"UpdateError": {
 			objects: []client.Object{credentialsSecret()},
 			err:     errors.New("bad request"),
@@ -558,10 +539,7 @@ func TestUpdate(t *testing.T) {
 			got, err := e.Update(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Update", tc.wantErr, err)
-
-			if diff := cmp.Diff(tc.want, got); diff != "" {
-				t.Errorf("Update() -want, +got:\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Update()", tc.want, got)
 		})
 	}
 }
@@ -575,10 +553,7 @@ func TestDelete(t *testing.T) {
 		mg      *v1alpha1.EmailConfiguration
 		wantErr string
 	}{
-		"MissingExternalName": {
-			client: &fake.MockEmailConfigurationsClient{},
-			mg:     newTestConfiguration(""),
-		},
+		"MissingExternalName": {client: &fake.MockEmailConfigurationsClient{}, mg: newTestConfiguration("")},
 		"Success": {
 			client: &fake.MockEmailConfigurationsClient{
 				DeleteEmailConfigurationFn: func(id string) (*http.Response, error) {

@@ -38,11 +38,6 @@ import (
 func TestObserve(t *testing.T) {
 	t.Parallel()
 
-	type args struct {
-		ctx context.Context
-		mg  *v1alpha1.Permissions
-	}
-
 	type want struct {
 		observation managed.ExternalObservation
 		errSubstr   string
@@ -50,23 +45,17 @@ func TestObserve(t *testing.T) {
 
 	cases := map[string]struct {
 		client *fake.MockPermissionsClient
-		args   args
+		mg     *v1alpha1.Permissions
 		want   want
 	}{
 		"EmptyExternalNameReturnsNotExists": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("", "devs", []string{"scan"}),
-			},
-			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
+			mg:     newTestGroupPermissions("", "devs", []string{"scan"}),
+			want:   want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"InvalidExternalNameNoColon": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("no-colon", "devs", []string{"scan"}),
-			},
+			mg:     newTestGroupPermissions("no-colon", "devs", []string{"scan"}),
 			// Crossplane defaults the external name to metadata.name before
 			// Create runs; an unparseable name must not error - it means the
 			// resource does not exist yet.
@@ -74,10 +63,7 @@ func TestObserve(t *testing.T) {
 		},
 		"InvalidExternalNameUnknownType": {
 			client: &fake.MockPermissionsClient{},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("robot:r2d2", "devs", []string{"scan"}),
-			},
+			mg:     newTestGroupPermissions("robot:r2d2", "devs", []string{"scan"}),
 			// Same rationale: an unrecognised subject type triggers Create.
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
@@ -90,10 +76,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
-			},
+			mg:   newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"GroupAPIErrorWrapped": {
@@ -102,10 +85,7 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
-			},
+			mg:   newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
 			want: want{errSubstr: errObservePermissions},
 		},
 		"UserNotFoundReturnsNotExists": {
@@ -117,10 +97,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestUserPermissions("user:alice", "alice", []string{"scan"}),
-			},
+			mg:   newTestUserPermissions("user:alice", "alice", []string{"scan"}),
 			want: want{observation: managed.ExternalObservation{ResourceExists: false}},
 		},
 		"UserAPIErrorWrapped": {
@@ -129,10 +106,7 @@ func TestObserve(t *testing.T) {
 					return nil, controllertest.Response(http.StatusInternalServerError), errors.New("api error")
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestUserPermissions("user:alice", "alice", []string{"scan"}),
-			},
+			mg:   newTestUserPermissions("user:alice", "alice", []string{"scan"}),
 			want: want{errSubstr: errObservePermissions},
 		},
 		"GroupUpToDate": {
@@ -144,10 +118,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
-			},
+			mg: newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true,
 				ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{},
@@ -162,10 +133,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
-			},
+			mg: newTestGroupPermissions("group:devs", "devs", []string{"scan"}),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: false,
 				ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{},
@@ -180,10 +148,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestUserPermissions("user:alice", "alice", []string{"scan"}),
-			},
+			mg: newTestUserPermissions("user:alice", "alice", []string{"scan"}),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true,
 				ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{},
@@ -202,10 +167,7 @@ func TestObserve(t *testing.T) {
 					}, controllertest.Response(http.StatusOK), nil
 				},
 			},
-			args: args{
-				ctx: context.Background(),
-				mg:  newTestGroupPermissionsWithProject("group:devs:proj-1", "devs", "proj-1", []string{"user"}),
-			},
+			mg: newTestGroupPermissionsWithProject("group:devs:proj-1", "devs", "proj-1", []string{"user"}),
 			want: want{observation: managed.ExternalObservation{
 				ResourceExists: true, ResourceUpToDate: true,
 				ResourceLateInitialized: false, ConnectionDetails: managed.ConnectionDetails{},
@@ -222,7 +184,7 @@ func TestObserve(t *testing.T) {
 		{"EmptyUserPermissionsConverge", "UserNotFoundReturnsNotExists", newTestUserPermissions("user:alice", "alice", []string{})},
 	} {
 		tc := cases[subject.existing]
-		tc.args.mg = subject.resource
+		tc.mg = subject.resource
 		tc.want.observation = managed.ExternalObservation{
 			ResourceExists: true, ResourceUpToDate: true,
 			ConnectionDetails: managed.ConnectionDetails{},
@@ -235,7 +197,7 @@ func TestObserve(t *testing.T) {
 			t.Parallel()
 
 			e := &external{client: tc.client}
-			got, err := e.Observe(tc.args.ctx, tc.args.mg)
+			got, err := e.Observe(context.Background(), tc.mg)
 
 			controllertest.CheckError(t, "Observe", tc.want.errSubstr, err)
 
@@ -243,9 +205,7 @@ func TestObserve(t *testing.T) {
 				return
 			}
 
-			if diff := cmp.Diff(tc.want.observation, got); diff != "" {
-				t.Errorf("Observe() mismatch (-want +got):\n%s", diff)
-			}
+			controllertest.CheckDiff(t, "Observe()", tc.want.observation, got)
 		})
 	}
 
@@ -356,12 +316,7 @@ func TestComputePermissionsDiff(t *testing.T) {
 			wantAdd:    []string{"admin", "scan"},
 			wantRemove: nil,
 		},
-		"BothEmptyNoChanges": {
-			desired:    []string{},
-			observed:   []string{},
-			wantAdd:    nil,
-			wantRemove: nil,
-		},
+		"BothEmptyNoChanges": {desired: []string{}, observed: []string{}, wantAdd: nil, wantRemove: nil},
 	}
 
 	for name, tc := range cases {
