@@ -38,6 +38,20 @@
     "autoclose": true,
     "labels": ["deps", "source::bot"]
   },
+  "packageRules": [
+    {
+      "description": "Keep Kubernetes minor updates in their own PR until controller-runtime supports them",
+      "matchDatasources": ["go"],
+      "matchPackageNames": [
+        "k8s.io/{api,apiextensions-apiserver,apimachinery,client-go}",
+        "sigs.k8s.io/controller-runtime"
+      ],
+      "matchUpdateTypes": ["major", "minor"],
+      "groupName": "kubernetes",
+      "groupSlug": "kubernetes",
+      "automerge": false
+    }
+  ],
   "customManagers": [
     {
       "customType": "regex",
